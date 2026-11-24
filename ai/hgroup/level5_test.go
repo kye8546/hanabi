@@ -645,3 +645,23 @@ func TestAmbiguousFinesseNotDeferredByUnimportantChopClue(t *testing.T) {
 		t.Errorf("AI-2 該盲打 slot 1 的 B1，卻 %v（%s）", a, bots[2].Why())
 	}
 }
+
+func TestL5LayeredSelfFinesseAfterProvenColor(t *testing.T) {
+	// 使用者回報 20261124-123604：使用者「3」點 AI-1 的 G3；AI-2 的 finesse position 是 G1，AI-1 的 finesse position 是 Y1、
+	// 後面是 G2（Layered Self-Finesse）。AI-2 盲打出 G1 後，AI-3 看得出可能是 AI-1 的 Layered Finesse，先等，不盲打自己
+	// （原文 Layered Finesse：「must wait and see」；以前盲打錯 B2）
+	g, bots := replayCodes(t, 4, 1795494964221771000, 13, "h13 h05 p1")
+	if a := bots[3].Act(g.View(3)); a.Type == game.ActPlay {
+		t.Fatalf("AI-3 不該盲打，卻 %v（%s）", a, bots[3].Why())
+	}
+	// AI-1 盲打出 Y1 後認得出是 layer，下一手接著盲打 G2（AI-3、使用者都先棄牌，之後讓 AI 自己走）
+	g, bots = replayCodes(t, 4, 1795494964221771000, 13, "h13 h05 p1 d4 d4")
+	for range 4 {
+		p := g.Current
+		force(t, g, bots[p].Act(g.View(p)))
+	}
+	a := bots[1].Act(g.View(1))
+	if c := g.Hands[1][a.Slot].Card; a.Type != game.ActPlay || c.Color != game.Green || c.Rank != 2 {
+		t.Errorf("AI-1 該接著盲打 G2，卻 %v（%s）", a, bots[1].Why())
+	}
+}

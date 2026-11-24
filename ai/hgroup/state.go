@@ -60,6 +60,8 @@ type clueRec struct {
 	focus         int
 	cands         []cand // 接收者角度的所有可能解讀
 	plan          []dep  // 我看得到焦點牌時，實際需要的連接（由我來追蹤他人是否兌現）
+	blindDone     idSet  // 接收者以外的人為這個提示盲打出、兌現了連接的牌面（Layered Self-Finesse 的 selfLayer 用）
+	noSelfLayer   bool   // 我計畫的接收者 Layered Self-Finesse 沒兌現（他輪到了沒盲打），之後重算計畫不再找它
 	changed       []int  // 這次提示寫下隱含筆記的牌，失誤時要重置
 	// fallback：需要接收者自己 self-prompt / self-finesse 的解讀。只在其他解讀都不成立後才考慮
 	// （Level 2 The Self-Finesse：「only consider ... if there are no other possibilities」）
@@ -166,6 +168,7 @@ type sim struct {
 
 	touchedNow  []int // 解讀提示期間：這次被點到的牌（不在 finesse position 上）
 	skipFinesse []int // 重新找連接牌時：這次提示已經輪過、沒有盲打的人（不會是他）
+	noSelfLayer bool  // 找連接牌時不找接收者的 Layered Self-Finesse（clueRec.noSelfLayer）
 	skipCards   []int // 重新找連接牌時：他沒盲打的那些牌（不算已經有人會打）
 	// unclaimed：重新找連接牌時，這些牌被 finesse 的筆記只是我私下的推論（我自己沒盲打後替接收者重算時，我的計畫記下的牌），
 	// 從接收者的角度它們還在 finesse position 上

@@ -33,7 +33,7 @@ func (s *state) connect(obs, giver, R, focus int, t ident) ([]dep, bool) {
 		// Prompts > Finesses：已提示的牌（包括接收者自己的，self-prompt）優先於 finesse
 		d, took, found := s.findPrompt(obs, giver, m, used)
 		if !found {
-			if d, took, found = s.findFinesse(obs, giver, R, m, used); !found {
+			if d, took, found = s.findFinesse(obs, giver, R, m, used, deps); !found {
 				return nil, false
 			}
 		}
@@ -56,6 +56,7 @@ func (s *state) connectRec(rec *clueRec, obs int, t ident) ([]dep, bool) {
 	s.sameClue = rec.fresh
 	s.free = rec.free
 	s.clueSeq = rec.seq
+	s.noSelfLayer = rec.noSelfLayer
 	return s.connect(obs, rec.giver, rec.target, rec.focus, t)
 }
 
@@ -239,7 +240,7 @@ func (s *state) finesseSlot(p int, used []int) int {
 // 最後才是接收者自己（Self-Finesse 只在沒有其他可能時才成立）。s.skipFinesse 是這次提示已經輪過、沒有盲打的人。
 // Level 5 The Layered Finesse：finesse position 上是別張現在就能打的牌時，他盲打出它後會繼續盲打下一張，
 // 所以 m 也可以在它後面（layer 都要能打）。took 是這個連接用掉的牌（含 layer）。
-func (s *state) findFinesse(obs, giver, R int, m ident, used []int) (d dep, took []int, ok bool) {
+func (s *state) findFinesse(obs, giver, R int, m ident, used []int, prior []dep) (d dep, took []int, ok bool) {
 	var order []int
 	for k := 1; k < s.n; k++ {
 		p := (giver + k) % s.n
@@ -270,7 +271,11 @@ func (s *state) findFinesse(obs, giver, R int, m ident, used []int) (d dep, took
 			// 接收者自己的 Self-Finesse 沒有 layer（Bob is Lazy：他盲打出 layer 就會以為焦點接在它後面）。旁觀者看到接收者
 			// finesse position 後面藏著那張，也不能拿它優先於自己看不到的 finesse position（使用者回報 20261103-122248：
 			// 「4」點 AI-2 的 y4，AI-1 的 slot 1–4 是 w1、y1、y2、y3；AI-1 看到 AI-2 的 b1 後面是 y3，以為 y3 是她的事）
-			if p == R {
+			// 例外（Layered Self-Finesse）：同色的前一張由別人盲打（他盲打出來就證明了顏色），接收者盲打出接不上的 layer
+			// 就知道要繼續盲打（provenColor）。使用者回報 20261124-123604：「3」點 AI-1 的 G3，AI-2 的 finesse position 是 G1，
+			// AI-1 的 finesse position 是 Y1、後面是 G2，AI-3 以為 G2 在自己的 finesse position 而盲打錯 B2——
+			// 原文 Layered Finesse：看得出可能是別人的 Layered Finesse 時「must wait and see」
+			if p == R && !(obs != R && !s.noSelfLayer && s.provenColor(R, m, prior)) {
 				continue
 			}
 			if d, took, ok := s.layered(obs, giver, p, fp, t, m, used); ok {
@@ -295,6 +300,14 @@ func (s *state) findFinesse(obs, giver, R int, m ident, used []int) (d dep, took
 		return *unknown, []int{unknown.card}, true
 	}
 	return dep{}, nil, false
+}
+
+// provenColor：m 那一色的前一張連接，是接收者 R 以外的人盲打（finesse）出來的——他盲打出來之後，接收者就知道焦點是這一色，
+// 自己盲打出別色的牌時認得出是 layer（Layered Self-Finesse）。
+func (s *state) provenColor(R int, m ident, prior []dep) bool {
+	return s.knows(lvLayeredFinesse) && slices.ContainsFunc(prior, func(d dep) bool {
+		return d.player != R && d.finesse && d.id.color() == m.color() && d.id.rank() < m.rank()
+	})
 }
 
 // layered（Level 5 The Layered Finesse）：p 的 finesse position fp 是別張牌 t，往右找 m——中間的 layer 都要現在就能打、
@@ -545,7 +558,9 @@ func (s *state) stepDep(rec *clueRec, d dep, e game.Event, played int, wait bool
 		// 又沒有其他可能的已提示牌 → Hidden Finesse，真正的牌在提示當下的 finesse position。兩者都在 layerSlot
 		// 接收者自己的 Self-Finesse 沒有 layer：盲打出什麼，焦點就要對上它（原文 Bob is Lazy：「she knows that her previously unknown 2
 		// that was the Finesse target must match」），其他要它是別張的解讀不成立
-		selfFin := d.finesse && d.player == rec.target
+		// 例外（Layered Self-Finesse）：同色的前一張由別人盲打出來了，而沒有任何解讀要他打出的這張牌——不是在接焦點，是 layer，
+		// 他繼續盲打（使用者回報 20261124-123604）
+		selfFin := d.finesse && d.player == rec.target && !s.selfLayer(rec, d, identOfCard(e.Card))
 		if e.Type == game.EvPlay && !selfFin && (d.finesse && s.knows(lvLayeredFinesse) && !s.dupLayer(rec, d.player, identOfCard(e.Card)) ||
 			!d.finesse && s.knows(lvHiddenFinesse)) {
 			if nc := s.layerSlot(rec, d.player, played, nil); nc >= 0 {
@@ -601,6 +616,24 @@ func (s *state) stepDep(rec *clueRec, d dep, e game.Event, played int, wait bool
 		return d, depFail
 	}
 	return d, depPending
+}
+
+// selfLayer：接收者自己 self-finesse 的連接 d 盲打出了別張能打的牌 x，認得出 x 是 layer：這個解讀裡同色的前一張由別人盲打
+// （provenColor；已經兌現的記在 rec.blindDone），而且這個提示沒有任何解讀（含 fallback）用得到 x 這個牌面（Bob is Lazy：有解讀要它時就是那個解讀）。
+func (s *state) selfLayer(rec *clueRec, d dep, x ident) bool {
+	if x.color() == d.id.color() {
+		return false
+	}
+	all := append(slices.Clone(rec.cands), rec.fallback...)
+	i := slices.IndexFunc(all, func(c cand) bool { return slices.Contains(c.deps, d) })
+	if i < 0 || !s.provenColor(rec.target, d.id, all[i].deps) && !slices.ContainsFunc(rec.blindDone.list(), func(u ident) bool {
+		return u.color() == d.id.color() && u.rank() < d.id.rank()
+	}) {
+		return false
+	}
+	return !slices.ContainsFunc(all, func(c cand) bool {
+		return c.id == x || slices.ContainsFunc(c.deps, func(o dep) bool { return o.id == x })
+	})
 }
 
 // blindForOther：他打的是已記成被 finesse 的別張牌——他是在接另一個 finesse，不是沒接這個。
@@ -751,7 +784,7 @@ func (s *state) checkDeps(e game.Event, played int) {
 
 		// 我自己推論出的連接
 		var plan []dep
-		stale := false
+		stale, selfLayerFail := false, false
 		for _, d := range rec.plan {
 			// 別人打出了我計畫要某人打的牌面（例如我以為自己被提示的黃牌是 y2，卻是別人盲打出 y2）：計畫要重算
 			if e.Type == game.EvPlay && e.Player != d.player && identOfCard(e.Card) == d.id {
@@ -761,6 +794,9 @@ func (s *state) checkDeps(e game.Event, played int) {
 			switch st {
 			case depFail:
 				s.resetNote(d.card)
+				if d.player == rec.target && d.finesse && d.layers > 0 && e.Player == d.player && played != d.card {
+					selfLayerFail = true
+				}
 			case depGone:
 				s.release(rec, d)
 			case depPending, depPeel:
@@ -792,6 +828,11 @@ func (s *state) checkDeps(e game.Event, played int) {
 			}
 		}
 		rec.stale = rec.stale || stale // 煙火更新後（afterPlay）才重算
+		if selfLayerFail && !stale {
+			// 接收者輪到了卻沒盲打我以為的 Layered Self-Finesse：不是他，照原本的找法重算（多半是我自己的 finesse position）
+			rec.noSelfLayer = true
+			s.replan(rec)
+		}
 	}
 }
 
@@ -1038,6 +1079,9 @@ func (s *state) stepCands(rec *clueRec, cs []cand, e game.Event, played, waitFor
 				fail = true
 			case depDone:
 				done = d.card
+				if d.finesse && d.player != rec.target {
+					rec.blindDone |= setOf(d.id)
+				}
 			case depPeel:
 				peeled |= setOf(c.id)
 			case depGone:
