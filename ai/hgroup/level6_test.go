@@ -334,3 +334,16 @@ func TestL6ReclueOfDelayedFocusIsTCCM(t *testing.T) {
 		}
 	}
 }
+
+func TestL6DelayedPromptFocusDoesNotBlockTCCM(t *testing.T) {
+	// 使用者回報 20261124-114454 t10：使用者 slot 1 的「3」大家都記成 W3、等 prompt AI-3 的 W2（delayed play clue），
+	// AI-1 用藍色點 slot 2 的 B3。slot 1 本來就會被打出去，不擋 B3 的 prompt，這是沒有價值的 Tempo Clue → Chop Move 使用者的 chop
+	g, bots := replayCodes(t, 4, 1795491894051253000, 13, "h3W h03 h31 p4 h1B p1 h3R p1 h21 h0B")
+	chop := g.Hands[0][3].Card.ID
+	for p := 1; p < 4; p++ {
+		bots[p].Act(g.View(p))
+		if !bots[p].s.notes[chop].cm {
+			t.Errorf("AI-%d 沒把使用者 chop 上的牌記成被 Tempo Clue Chop Move", p)
+		}
+	}
+}

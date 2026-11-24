@@ -286,6 +286,8 @@ func (s *state) resolvesViaOwn(R, focus int) bool {
 // 需要連接牌的解讀就算是 t 也不算（使用者回報 20261110-094805 t15：紅色點使用者的 R2、R3，slot 1 還留著「R3，finesse 某人的 R2」，
 // AI-2 再用「3」點 slot 2，以前因此算成有價值、不 Chop Move）；直接解讀可能是 t 時照樣擋住——真的有人 prompt t 會落在它身上
 // （例如綠色焦點可能是 G1 或彩虹的 M3，「1」再點另一張綠牌是有價值的）。
+// 只靠 prompt 的解讀（delayed play clue）也算本來就會打：使用者回報 20261124-114454 t10：你 slot 1 的「3」大家都記成 W3、
+// 等 prompt AI-3 的 W2，AI-1 用藍色點 slot 2 的 B3，以前因為 slot 1 的提示資訊容許 B3 而算成有價值，沒 Chop Move。
 func (s *state) playsAnyway(id int, t ident) bool {
 	for i := len(s.recs) - 1; i >= 0; i-- {
 		rec := s.recs[i]
@@ -297,10 +299,11 @@ func (s *state) playsAnyway(id int, t ident) bool {
 			if c.save {
 				return false
 			}
-			if len(c.deps) > 0 {
+			if slices.ContainsFunc(c.deps, func(d dep) bool { return d.finesse }) {
 				continue
 			}
-			if c.id == t || !s.playableNow(c.id) {
+			// 只靠 prompt 的 delayed play clue（被 prompt 的是大家都知道的已提示牌）也一樣：那些牌打出後它就會被打出
+			if c.id == t || len(c.deps) == 0 && !s.playableNow(c.id) {
 				return false
 			}
 			direct++
