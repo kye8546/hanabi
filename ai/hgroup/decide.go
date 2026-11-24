@@ -72,12 +72,16 @@ func (s *state) decide(v game.PlayerView) game.Action {
 	t := &turn{v: v}
 	// Level 7：被 Scream / Shout Discard 叫到的人這一手不能棄牌，必須給提示（先照平常的順序找 play / save clue，
 	// 沒有就拖延：5 Stall 或補已提示牌的資訊）
+	// 原文的「must give a clue」是為了不讓他棄 chop：他確定有牌可打（例如被 finesse、該盲打的牌）時照樣打牌，
+	// chop 照樣被 Chop Move（使用者的判斷，20261124-171446 t16：AI-2 分不出 Reverse Finesse 而 Scream，AI-3 確定要盲打 B1）。
+	// Generation Discard 例外：棄牌就是要他提示再下一位
 	mustClue := s.screamed(s.me) && v.Hints > 0
+	onlyClue := mustClue && s.scream.gen == 1
 	var anxious *game.Action // 被跳過的、用掉最後一個提示的提示
 	anxiousWhy := ""
 	for _, step := range decideSteps {
 		a, why, ok := step(s, t)
-		if !ok || mustClue && (a.Type != game.ActHint || s.misreadAsGeneration(a)) {
+		if !ok || mustClue && (a.Type == game.ActDiscard || onlyClue && a.Type != game.ActHint || s.misreadAsGeneration(a)) {
 			continue
 		}
 		// Level 9 The Anxiety Play：這一手之後下一位鎖手、提示 0 個，他就會打出最可能能打的牌；那張其實不能打時，

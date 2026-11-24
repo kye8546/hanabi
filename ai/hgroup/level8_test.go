@@ -92,7 +92,8 @@ func TestL8NoTempoClueChopMoveInEndGame(t *testing.T) {
 
 func TestL8NoScreamInEndGame(t *testing.T) {
 	// 挑戰題 3 Cards Left 的局面（分數 21、牌堆 3 張：pace 2）：提示 0 個，Alice 有大家都知道的 r4 卻棄 chop。
-	// Lv7 是 Scream Discard（Bob 必須給提示）；Lv8 終局沒有 Scream Discard，Bob 照常打出能打的 5
+	// Lv7 是 Scream Discard（Bob 的 chop 被 Chop Move；他確定有牌可打，照樣打牌——使用者的判斷，must give a clue 是為了不棄 chop）；
+	// Lv8 終局沒有 Scream Discard，Bob 照常打出能打的 5、不 Chop Move
 	for _, lv := range []int{7, 8} {
 		g, bots := scenarioEnd(t, lv, 3, "r3 y5 g5 b4 w4", "g1 g1 y1 b1 r4", "g3 r5 w5 b5 y2", "r2 r1 y4 y3 g2")
 		g.Hints = 0
@@ -103,10 +104,7 @@ func TestL8NoScreamInEndGame(t *testing.T) {
 		force(t, g, game.Discard(3))
 		chop := g.Hands[1][4].Card.ID
 		a := step(t, g, bots)
-		if got := a.Type == game.ActHint; got != (lv < 8) {
-			t.Errorf("Lv%d：Bob 給提示 = %v（%+v）", lv, got, a)
-		}
-		if lv >= 8 && a != game.Play(2) && a != game.Play(3) {
+		if a != game.Play(2) && a != game.Play(3) {
 			t.Errorf("Lv%d：Bob 應打出 w5 或 b5，卻做了 %+v", lv, a)
 		}
 		bots[2].Act(g.View(2))

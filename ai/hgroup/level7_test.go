@@ -235,3 +235,29 @@ func TestL7GenerationDiscardNoChopMoveWhateverTheReply(t *testing.T) {
 		}
 	}
 }
+
+func TestL7NoLastClueWhenNextWouldScream(t *testing.T) {
+	// 使用者回報 20261124-171446 t14：使用者綠色點 AI-2 的 G4（Layered Reverse Finesse AI-3 的 B1 → G3），AI-3 的 chop 是 B5。
+	// AI-2 分不出綠色是 G3 還是 G4、不知道 AI-3 會盲打；AI-1 用掉最後一個提示的話，AI-2 會 Scream 棄掉自己的 chop。
+	// AI-1 改救 B5，不給使用者不急的「4」
+	codes := "h3R p1 h01 p3 p2 h22 h05 h2W p1 h32 p2 p3 h2G"
+	g, bots := replayCodes(t, 4, 1795511686044314000, 13, codes)
+	a := bots[1].Act(g.View(1))
+	if a.Type != game.ActHint || a.Target != 3 || !a.Hint.Matches(g.Hands[3][3].Card) {
+		t.Fatalf("AI-1 該救 AI-3 chop 上的 B5，卻 %v（%s）", a, bots[1].Why())
+	}
+	// 照原紀錄 AI-2 Scream 後，AI-3 確定要盲打 B1：照樣盲打，B5 照樣被 Chop Move（使用者的判斷：must give a clue 是為了不棄 chop）
+	g, bots = replayCodes(t, 4, 1795511686044314000, 13, codes+" h04 d3")
+	b5 := g.Hands[3][3].Card.ID
+	a = bots[3].Act(g.View(3))
+	if c := g.Hands[3][a.Slot].Card; a.Type != game.ActPlay || c.Color != game.Blue || c.Rank != 1 {
+		t.Fatalf("AI-3 該盲打 B1，卻 %v（%s）", a, bots[3].Why())
+	}
+	force(t, g, a)
+	for p := range 4 {
+		bots[p].Act(g.View(p))
+		if !bots[p].s.notes[b5].cm {
+			t.Errorf("座位 %d 沒把 AI-3 的 B5 記成被 Chop Move", p)
+		}
+	}
+}

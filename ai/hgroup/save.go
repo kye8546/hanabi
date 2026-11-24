@@ -345,7 +345,10 @@ func (s *state) doomsLaterChop(ev clueEval, hints int) (int, bool) {
 	for k := 2; k < s.n; k++ {
 		p := (s.me + k) % s.n
 		chop := s.chop(p)
-		if chop < 0 || !s.needsSave(p, chop) || s.keepsChop(p) || ev.covers(p, chop) {
+		// 他不棄 chop 只因為手上有被 finesse 的牌、而他前一位不知道那張被 finesse（他是那個提示的接收者，看不到焦點）：
+		// 提示歸零時前一位會以為他要棄 chop 而 Scream Discard，賠上自己的 chop（使用者回報 20261124-171446 t14：
+		// AI-1 用最後一個提示給使用者不急的「4」，AI-2 分不出綠色是 G3 還是 Reverse Finesse AI-3 的 G4，Scream 棄掉 R5）
+		if chop < 0 || !s.needsSave(p, chop) || s.keepsChop(p) && !s.mayScreamAt((p+s.n-1)%s.n, p) || ev.covers(p, chop) {
 			continue
 		}
 		if ev.target == p && ev.targetPlays {
@@ -364,6 +367,29 @@ func (s *state) doomsLaterChop(ev clueEval, hints int) (int, bool) {
 		}
 	}
 	return 0, false
+}
+
+// mayScreamAt（Level 7）：q 會不會以為 p 下一手要棄 chop——p 不棄 chop 只因為手上有被 finesse、q 卻不知道的牌（knowsFinessed）。
+func (s *state) mayScreamAt(q, p int) bool {
+	if !s.knows(lvScream) || q == s.me {
+		return false
+	}
+	saved := map[int]*note{}
+	for _, id := range s.hands[p] {
+		if n := s.notes[id]; n.finessed && !n.clued && !s.knowsFinessed(q, id) {
+			saved[id] = n
+			s.notes[id] = &note{giver: -1, start: n.start, drawn: n.drawn, cm: n.cm, explicit: n.explicit, poss: n.explicit}
+		}
+	}
+	if len(saved) == 0 {
+		return false
+	}
+	defer func() {
+		for id, n := range saved {
+			s.notes[id] = n
+		}
+	}()
+	return !s.keepsChop(p)
 }
 
 // cleanClueFor：有沒有一個顏色或數字提示能點到 p 的牌 id，而且點到的新牌都不違反 Good Touch
