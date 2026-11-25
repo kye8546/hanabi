@@ -777,3 +777,15 @@ func TestBystanderTrustsGiverAboutOwnCards(t *testing.T) {
 		t.Errorf("AI-3 早就知道是 Y4，AI-1 不該再用黃色提示（%s）", bots[1].Why())
 	}
 }
+
+func TestBlindPlayDeniesVisibleCluedCard(t *testing.T) {
+	// 使用者回報 20261125-093232：t5 使用者綠色點 AI-1 的 G4，AI-3 以為自己被「1」點到的牌可能就是 G1（Prompts > Finesses
+	// 是第一人稱），沒把 AI-2 的 G1 記成被 finesse。t7 AI-2 盲打出 G1：給提示的使用者和 AI-2 都看得到 AI-3 那張，
+	// 它是 G1 的話不會這樣打，所以不是 G1，只剩能打的 Y1 / B1 / W1。以前一直留著 G1，t16 鎖手時只給拖延提示
+	codes := "h15 h31 h0R p4 h1G p1 p1 p1 d2 h34 p2 d2 p4 p3 h32"
+	g, bots := replayCodes(t, 4, 1795570352378738000, 13, codes)
+	a := bots[3].Act(g.View(3))
+	if c := g.Hands[3][a.Slot].Card; a.Type != game.ActPlay || c.Color != game.Yellow || c.Rank != 1 {
+		t.Fatalf("AI-3 該打出被「1」點到的 Y1，卻 %v（%s）", a, bots[3].Why())
+	}
+}

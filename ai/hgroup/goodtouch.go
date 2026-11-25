@@ -35,6 +35,52 @@ func (s *state) revealGTP(x int, t ident) {
 	}
 }
 
+// blindDenied：（打出前呼叫）X 盲打出一張沒被提示、我也沒記成被 finesse 的牌 t（成功），而某個提示（給提示者不是 X）的解讀
+// （不算 save 解讀）要 t 當連接牌——多半是我以為那個連接是我自己可能是 t 的已提示牌（Prompts > Finesses 是第一人稱），才沒把 X 的牌記成被 finesse。
+// 給提示者和 X 都看得到的已提示牌（不在他們手上、在那個提示之前就被點到）就不是 t：是 t 的話，給提示者會靠它（prompt 或
+// 本來就會打的牌），不會 finesse X 而違反 Good Touch，X 看得到它也不會盲打。回傳要排除 t 的牌。
+// 使用者回報 20261125-093232 t16：t5 使用者綠色點 AI-1 的 G4，AI-3 以為自己被「1」點到的牌可能就是 G1，沒把 AI-2 的 G1
+// 記成被 finesse；t7 AI-2 盲打出 G1 後，AI-3 的那張仍留著 G1，一直不確定能打（實際是 Y1），鎖手時只好給拖延提示。
+func (s *state) blindDenied(e game.Event, resp bool) []int {
+	if e.Type != game.EvPlay || resp || s.bluffCard == e.Card.ID {
+		return nil
+	}
+	xn, ok := s.note(e.Card.ID)
+	t := identOfCard(e.Card)
+	if !ok || xn.clued || xn.finessed || xn.cm || !s.playableNow(t) {
+		return nil
+	}
+	var recs []*clueRec
+	for _, r := range s.recs {
+		if r.giver == e.Player || r.seq <= xn.drawn || r.bluff {
+			continue
+		}
+		if slices.ContainsFunc(append(slices.Clone(r.cands), r.fallback...), func(c cand) bool {
+			return !c.save && c.id.color() == t.color() && c.id.rank() > t.rank()
+		}) {
+			recs = append(recs, r)
+		}
+	}
+	if len(recs) == 0 {
+		return nil
+	}
+	var out []int
+	for p, h := range s.hands {
+		if p == e.Player || slices.ContainsFunc(recs, func(r *clueRec) bool { return r.giver == p }) {
+			continue
+		}
+		for _, id := range h {
+			n := s.notes[id]
+			if !n.clued || n.bad || !n.poss.has(t) || n.poss.count() == 1 ||
+				slices.ContainsFunc(recs, func(r *clueRec) bool { return n.cluedAt >= r.seq }) {
+				continue
+			}
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
 // certainDenied（Level 10 The Certain Finesse）：被 finesse 的牌 x 照常盲打出 t（大家都知道它要當 t 打），持有者看得到
 // 給提示者 p 手上被拿到的牌——其中有一張是 t 的話，他會 Certain Discard 傳回給 p（certainSlot），不會盲打，所以 p 手上
 // 那些牌都不是 t（原文：「Cathy plays the red 3 ... Alice knows that her card is not the red 3」）。提示滿 8 時不能棄牌，不算。
