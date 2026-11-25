@@ -347,8 +347,11 @@ func (s *state) generationWorthy() bool {
 	}
 	N, P3 := (s.me+1)%s.n, (s.me+2)%s.n
 	// 我打出 5 就回收一個提示，下一位直接就能救 P3，不必棄牌換提示；我打出的牌讓 P3 有牌可打（例如他的 delayed play clue
-	// 正等我這張）時他也不會棄 chop（使用者回報 20261027-180616 t17：AI-1 有使用者 R3 等著的 R2，卻棄牌換提示）
-	return !s.playRefillsClue() && s.screamWorthy(P3) && !s.playLetsNextPlay(P3) && (s.willPlay(N) || !s.obviousClue(P3))
+	// 正等我這張）時他也不會棄 chop（使用者回報 20261027-180616 t17：AI-1 有使用者 R3 等著的 R2，卻棄牌換提示）。
+	// P3 有沒有明顯的提示可給，照我打出之後的煙火看：下一位棄牌換來的提示到 P3 手上時，我那張已經打出了（使用者回報
+	// 20261125-142541 t22：AI-1 打出 G1 後使用者的 G2 就能打，AI-3 有綠色可給、不會棄 chop 上的 Y3，AI-1 卻棄牌換提示）
+	return !s.playRefillsClue() && s.screamWorthy(P3) && !s.playLetsNextPlay(P3) &&
+		(s.willPlay(N) || !s.obviousClue(P3) && !s.afterMyPlay(func() bool { return s.obviousClue(P3) }))
 }
 
 // obviousClue：p 有明顯的 play clue 可給——我看得到的其他玩家（不含 p 與我）有沒被提示、現在就能打、別處沒被拿到，

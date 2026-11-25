@@ -285,6 +285,12 @@ func (s *state) urgentSave(evs []clueEval, hints int, trust bool) (game.Action, 
 // 我手上有該盲打的 finesse 牌時，這一手打的是它（Finesse Urgency），不是 bestPlay 那張（使用者回報 20261027-170823 t27：
 // AI-2 以為打出 B4 就讓使用者知道 B5 能打，實際卻先盲打 R4，使用者棄掉 chop 上的 G5）。
 func (s *state) playLetsNextPlay(next int) bool {
+	return s.afterMyPlay(func() bool { return s.willPlay(next) })
+}
+
+// afterMyPlay：假設我這一手打出要打的牌（該盲打的 finesse 牌優先，否則 bestPlay；要確定是哪張）之後的煙火，回傳 f 的結果；
+// 沒有確定能打的牌時回傳 false。
+func (s *state) afterMyPlay(f func() bool) bool {
 	id := -1
 	if ids := s.blindPlayOrder(); len(ids) > 0 {
 		id = ids[0]
@@ -301,7 +307,7 @@ func (s *state) playLetsNextPlay(next int) bool {
 	old := s.stacks[t.color()]
 	s.stacks[t.color()] = t.rank()
 	defer func() { s.stacks[t.color()] = old }()
-	return s.willPlay(next)
+	return f()
 }
 
 // nextWillClue：Early Game 中，大家棄牌前一定先給完所有 play / save clue（The Early Game），

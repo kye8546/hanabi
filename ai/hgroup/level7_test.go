@@ -261,3 +261,16 @@ func TestL7NoLastClueWhenNextWouldScream(t *testing.T) {
 		}
 	}
 }
+
+func TestL7NoGenerationDiscardWhenPlayGivesObviousClue(t *testing.T) {
+	// 使用者回報 20261125-142541 t22：提示 0 個，AI-1 確定有 G1，AI-3 chop 上是能打的 Y3、AI-2 沒事可做。AI-1 打出 G1 後
+	// 使用者的 G2 就能打，AI-2 棄牌換來的提示到 AI-3 手上時，他有明顯的綠色可給、不會棄 chop（原文：「If player 3 has
+	// something else to do (like play a card or give some obvious clue), then player 1 should just play」）。
+	// 以前照打出前的煙火判斷，以為 AI-3 沒事可做，棄牌換提示（Generation Discard）
+	codes := "h11 p3 h1R h05 h14 p4 h31 p3 h1W p2 p1 p2 h24 p3 p2 h0Y p2 p4 p2 d4 h11"
+	g, bots := replayCodes(t, 4, 1795587941600600000, 13, codes)
+	a := bots[1].Act(g.View(1))
+	if c := g.Hands[1][a.Slot].Card; a.Type != game.ActPlay || c.Color != game.Green || c.Rank != 1 {
+		t.Fatalf("AI-1 該打出 G1，卻 %v（%s）", a, bots[1].Why())
+	}
+}
