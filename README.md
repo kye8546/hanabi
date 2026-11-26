@@ -24,7 +24,7 @@ go run ./cmd/hanabiweb -addr :9000        # 換位址（沒給 -addr 時用環�
 go run ./cmd/hanabiweb -aidelay 300ms     # AI 每一手的間隔（預設 700ms，讓人看得出發生了什麼）
 ```
 
-功能和 console 版相同：點自己的牌打出 / 棄掉，點隊友的牌給提示，cm 標記、AI 代打、回溯、偷看、反向資訊切換都有，
+功能和 console 版相同：點自己的牌打出 / 棄掉，點隊友的牌給提示，AI 代打、回溯、偷看、反向資訊切換都有，
 結束時可以下載對局紀錄（格式和 console 版相同）。網頁版另外有：
 
 - **卡片筆記**（H-Group 的 Card Notes）：點任何一張牌選「寫筆記」，自由輸入或點牌面（r1、b3…）與標記（cm、f、kt、sk、p）加上 / 拿掉，

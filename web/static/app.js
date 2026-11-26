@@ -773,7 +773,6 @@ function openMenu(anchor, seat, slot) {
     if (notTurn || noTok) m.append(el('div', 'menu-note', esc(notTurn || noTok)));
   }
   add(S.notes.has(k.id) ? '修改筆記…' : '寫筆記…', () => { hideMenu(); editNote(k.id, where); });
-  add(hasCM(k.id) ? '取消 cm 標記' : '標記為 Chop Moved（cm）', () => { toggleCM(k.id); hideMenu(); });
 
   m.hidden = false;
   const r = anchor.getBoundingClientRect();
@@ -824,11 +823,6 @@ function setNote(id, text) {
 function noteTokens(text) { return text.split(/[\s,，、/]+/).filter(Boolean); }
 
 function hasCM(id) { return noteTokens(S.notes.get(id) || '').some((t) => t.toLowerCase() === 'cm'); }
-
-function toggleCM(id) {
-  const ts = noteTokens(S.notes.get(id) || '');
-  setNote(id, (hasCM(id) ? ts.filter((t) => t.toLowerCase() !== 'cm') : [...ts, 'cm']).join(' '));
-}
 
 const LETTER_COLOR = Object.fromEntries(COLORS.map((c, i) => [c.L.toLowerCase(), i]));
 
