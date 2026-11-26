@@ -87,6 +87,7 @@ type clueRec struct {
 	bluffAssigns map[ident][]dep
 	bluffBy      int
 	bluffX       ident // 那次盲打出的牌面（確定是 Bluff 時 bluffDenies 用）
+	anySave      bool  // Level 9 Locked Hand Save / 8 Clue Save：焦點只是被救下，不是 play clue
 }
 
 // state 是 AI 依公開資訊重播整局後的認知。
@@ -150,6 +151,8 @@ type state struct {
 	earlyEnd *earlyEndRec
 	// acted[p]：p 最近一次行動（不含抽牌）的事件序號（Level 11：他從某個提示之後還沒輪過，盲打可能是在回應那個提示）
 	acted [game.MaxPlayers]int
+	// blindAt：最近一次有人打出（或打錯）沒被提示的牌（盲打）的事件序號（Level 7 presumedPlay：提示之後沒人盲打過）
+	blindAt int
 }
 
 // sim 是推論時暫時套用的假設情境：解讀一次提示（實際發生或模擬）、替舊提示重新找連接牌、
@@ -432,6 +435,9 @@ func (s *state) apply(e game.Event) {
 		s.onClue(e)
 		s.hints--
 	case game.EvPlay, game.EvMisplay, game.EvDiscard:
+		if n, ok := s.note(e.Card.ID); e.Type != game.EvDiscard && (!ok || !n.clued) {
+			s.blindAt = s.seq
+		}
 		// Level 7：照他棄牌前（大家看到的）手牌判斷是不是 Scream / Shout Discard
 		var scream *screamRec
 		if e.Type == game.EvDiscard {

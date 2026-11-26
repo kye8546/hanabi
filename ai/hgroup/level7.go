@@ -110,7 +110,60 @@ func (s *state) screamIdents(id int) idSet {
 			}
 		}
 	}
+	if t, ok := s.presumedPlay(id, P); ok {
+		return setOf(t)
+	}
 	return P[id]
+}
+
+// presumedPlay：id 是某個 play clue 點到的新焦點，公開牌面（P[id]，screamIdents 算好的）只有一種現在就能打的 t，其他牌面都是
+// 同色、更大的牌——那些讀法要有人盲打 t（finesse），而接收者以外的人（給提示者除外）提示之後都已經輪過、這段期間沒有人盲打，
+// 別的已提示牌也不可能是 t（不會是 prompt）：大家都知道它就是 t（接收者有直接打 t 的讀法，不會讀成 Self-Finesse）。
+// 只用公開的事實，各家算法一致。使用者回報 20261126-162106 t23：紅色點 AI-2 的新牌（R1–R3 已打出，「R4 或 R5」），
+// 使用者、AI-1 都輪過沒盲打，大家都知道是 R4；提示 0 個、AI-3 的 chop 是 Y5，AI-2 該 Scream Discard，以前只看提示本身
+// 不算知道能打。
+func (s *state) presumedPlay(id int, P map[int]idSet) (ident, bool) {
+	p := P[id]
+	var t ident
+	found := false
+	for _, i := range p.list() {
+		if s.playableNow(i) {
+			if found {
+				return 0, false
+			}
+			t, found = i, true
+		}
+	}
+	if !found || p == setOf(t) {
+		return 0, false
+	}
+	for _, u := range p.list() {
+		if u != t && (u.color() != t.color() || u.rank() < t.rank()) {
+			return 0, false
+		}
+	}
+	for o, q := range P {
+		if o != id && q.has(t) {
+			return 0, false
+		}
+	}
+	R := s.holder(id)
+	for i := len(s.recs) - 1; i >= 0; i-- {
+		rec := s.recs[i]
+		if rec.focus != id {
+			continue
+		}
+		if rec.target != R || rec.chop || rec.anySave || rec.bluff || !slices.Contains(rec.fresh, id) || s.blindAt > rec.seq {
+			return 0, false
+		}
+		for q := range s.n {
+			if q != rec.giver && q != R && s.acted[q] <= rec.seq {
+				return 0, false
+			}
+		}
+		return t, true
+	}
+	return 0, false
 }
 
 // publicPlayable：p 手上（不含 except）有大家都知道能打的已提示牌。

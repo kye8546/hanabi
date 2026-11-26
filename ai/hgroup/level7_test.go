@@ -274,3 +274,29 @@ func TestL7NoGenerationDiscardWhenPlayGivesObviousClue(t *testing.T) {
 		t.Fatalf("AI-1 該打出 G1，卻 %v（%s）", a, bots[1].Why())
 	}
 }
+
+func TestL7ScreamWithPresumedPlay(t *testing.T) {
+	// 使用者回報 20261126-162106 t23：t20 紅色點 AI-2 的新牌（R1–R3 已打出，提示本身是「R4 或 R5」），使用者、AI-1 都輪過、
+	// 沒人盲打，大家都知道是 R4。提示 0 個、AI-3 的 chop 是 Y5：AI-2 該 Scream Discard，AI-3 讀成 Scream、不棄 Y5
+	codes := "h1B p2 h0Y p1 h3G p1 h0W p2 p3 h03 h1R h1Y p2 p1 h1R p1 p4 p3 d4 h2R p3 p3"
+	g, bots := replayCodes(t, 4, 1795681266169051000, 13, codes)
+	a := bots[2].Act(g.View(2))
+	if a.Type != game.ActDiscard {
+		t.Fatalf("AI-2 該 Scream Discard（%s）", bots[2].Why())
+	}
+	if _, err := g.Apply(a); err != nil {
+		t.Fatal(err)
+	}
+	b := bots[3].Act(g.View(3))
+	if b.Type == game.ActDiscard {
+		t.Fatalf("AI-3 被 Scream 叫到，不該棄牌（%s）", bots[3].Why())
+	}
+	y5 := g.Hands[3][3].Card.ID
+	if _, err := g.Apply(b); err != nil {
+		t.Fatal(err)
+	}
+	bots[0].Act(g.View(0))
+	if !bots[0].s.notes[y5].cm {
+		t.Fatalf("AI-3 chop 上的 Y5 該被 Chop Move")
+	}
+}
