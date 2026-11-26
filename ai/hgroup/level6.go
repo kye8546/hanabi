@@ -220,6 +220,13 @@ func (s *state) tempoValuable(R int, it *interp, touched []int, ts idSet) bool {
 		if u, ok := s.publicPoss(it.focus).single(); ok && u == t && s.notes[it.focus].willPlay {
 			return false
 		}
+		// 焦點在這次提示之前，光靠提示資訊就確定是 t：持有者早就知道，中間缺的牌（tempoTarget 確認過都在別處）打出後他自然會打，
+		// 別張也輪不到它的 prompt（要 prompt t 不會落在不確定的牌上）——這個提示沒有讓任何牌多打出。使用者回報 20261126-151330 t38：
+		// AI-3 的 slot 4 早已被提示成確定的 W3，AI-1 用「3」再點它（一起點到垃圾 B3），因為左邊白色的 W2 提示資訊也容許 W3
+		// 就算成有價值的 play clue，白花一個提示
+		if u, ok := s.notes[it.focus].explicit.single(); ok && u == t {
+			return false
+		}
 		blocked := false
 		for _, id := range s.promptOrder(R) {
 			n := s.notes[id]

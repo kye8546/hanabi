@@ -347,3 +347,14 @@ func TestL6DelayedPromptFocusDoesNotBlockTCCM(t *testing.T) {
 		}
 	}
 }
+
+func TestL6RetouchKnownCardNotValuable(t *testing.T) {
+	// 使用者回報 20261126-151330 t38：AI-3 的 slot 4 早已被提示成確定的 W3，W1（AI-2）、W2（AI-3 slot 2）都已被提示。
+	// 「3」再點它（一起點到垃圾 B3）沒有讓任何牌多打出，不是有價值的 play clue；AI-1 該做別的（棄 chop 上的垃圾 Y2）
+	codes := "h1Y h01 h1G h0B p3 p1 p1 d4 p3 h32 h33 p3 p3 p4 h0B p4 p4 h34 d4 h15 p2 d2 p1 p1 d2 d2 h13 p2 p1 p4 d4 h2Y d4 p4 p3 h2W h3W"
+	g, bots := replayCodes(t, 4, 1795677210027263000, 13, codes)
+	a := bots[1].Act(g.View(1))
+	if a.Type == game.ActHint && a.Target == 3 && a.Hint.Kind == game.HintRank && a.Hint.Rank == 3 {
+		t.Fatalf("AI-1 不該用「3」再點 AI-3 確定的 W3（%s）", bots[1].Why())
+	}
+}
