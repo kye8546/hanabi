@@ -11,10 +11,20 @@ import (
 
 // revealGTP：被拿到的牌 x 打出後公開了牌面 t。依 Good Touch，跟它互相「看得到」的其他被拿到的牌都不會是 t
 // （後拿到的那張，給提示者當時看得到先拿到的那張；同一個提示點到的牌也不會重複）。
-func (s *state) revealGTP(x int, t ident) {
+//
+// x 沒被提示、照某個提示的解讀當 finesse 連接牌盲打出來時（origin，打出前的 finesseOrigin），照那個提示當成它的拿到時機
+// （我當那個提示的接收者時看不到焦點，提示當下沒把它記成被 finesse）：之後被別人提示的牌，給提示者看得到 x、
+// 也知道它被 finesse（不是那個提示的接收者，knowsFinessed），就不會是 t。使用者回報 20261126-120407：t1 使用者紅色點 AI-2 的 R2、
+// finesse AI-3 的 R1，t2 AI-1 用「1」點使用者的兩張 1；t4 AI-3 盲打出 R1 後，只有 AI-2 仍把使用者的 1 記成可能是 R1，
+// 看不出 t5 的 Order Chop Move，t19 又用「5」救那張被 Chop Move 的 Y5。
+func (s *state) revealGTP(x int, t ident, origin *clueRec) {
 	xn := s.notes[x]
 	hx := s.holder(x)
-	if xn.giver < 0 {
+	giver, seq, target := xn.giver, xn.seq, -1
+	if origin != nil && (giver < 0 || origin.seq < seq) {
+		giver, seq, target = origin.giver, origin.seq, origin.target
+	}
+	if giver < 0 {
 		return
 	}
 	for p, h := range s.hands {
@@ -27,12 +37,28 @@ func (s *state) revealGTP(x int, t ident) {
 			// 但接收者照樣依 Good Touch 寫筆記（Beginner's Guide Save Principle：「From Good Touch Principle,
 			// Bob will write "b2, b3, b4, b5" on his two other blue cards」）。Black 變體裡「1」點到 chop 總是
 			// 可能是救 k1，以前把它當成可能重複，打出一張 1 之後就不敢打其他的 1
-			if xn.seq > n.seq && xn.giver != p || n.seq > xn.seq && (n.giver != hx || p == s.me && s.giverKnew(id, x, t)) ||
-				n.seq == xn.seq || s.certainDenied(x, p, t, id) {
+			if seq > n.seq && giver != p || n.seq > seq && n.giver != target && (n.giver != hx || p == s.me && s.giverKnew(id, x, t)) ||
+				n.seq == seq || s.certainDenied(x, p, t, id) {
 				n.poss &^= setOf(t)
 			}
 		}
 	}
+}
+
+// finesseOrigin：（打出前呼叫）沒被提示的牌 x 若是某個提示的解讀要當 finesse 連接牌打出 t 的牌，回傳最早的那個提示。
+func (s *state) finesseOrigin(x int, t ident) *clueRec {
+	if n, ok := s.note(x); !ok || n.clued {
+		return nil
+	}
+	var out *clueRec
+	for _, rec := range s.recs {
+		if (out == nil || rec.seq < out.seq) && slices.ContainsFunc(append(slices.Clone(rec.cands), rec.fallback...), func(c cand) bool {
+			return slices.ContainsFunc(c.deps, func(d dep) bool { return d.card == x && d.finesse && d.id == t })
+		}) {
+			out = rec
+		}
+	}
+	return out
 }
 
 // blindDenied：（打出前呼叫）X 盲打出一張沒被提示、我也沒記成被 finesse 的牌 t（成功），而某個提示（給提示者不是 X）的解讀

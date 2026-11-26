@@ -461,8 +461,10 @@ func (s *state) apply(e game.Event) {
 			s.bluffCard = e.Card.ID
 		}
 		var connRecs, eitherWay []*clueRec
+		var origin *clueRec
 		blindDenied := s.blindDenied(e, resp)
 		if e.Type == game.EvPlay {
+			origin = s.finesseOrigin(e.Card.ID, identOfCard(e.Card))
 			connRecs = s.recsWanting(e.Card.ID)
 			eitherWay = s.receiverHadIt(connRecs, e.Card.ID, identOfCard(e.Card))
 		}
@@ -478,7 +480,7 @@ func (s *state) apply(e game.Event) {
 		s.stepGD(e)
 		s.excused, s.posResp, s.bluffCard = -1, false, -1
 		if e.Type == game.EvPlay {
-			s.revealGTP(e.Card.ID, identOfCard(e.Card))
+			s.revealGTP(e.Card.ID, identOfCard(e.Card), origin)
 			for _, id := range blindDenied {
 				s.notes[id].poss &^= setOf(identOfCard(e.Card))
 			}

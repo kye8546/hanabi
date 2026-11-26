@@ -425,3 +425,18 @@ func TestL4OCMNotBlockedByRuledOutFallback(t *testing.T) {
 		}
 	}
 }
+
+func TestL4OCMAfterProvenFinesseExcludesOne(t *testing.T) {
+	// 使用者回報 20261126-120407：t1 使用者紅色點 AI-2 的 R2、finesse AI-3 的 R1，t2 AI-1 用「1」點使用者的兩張 1，
+	// t4 AI-3 盲打出 R1。AI-2 是紅色的接收者，提示當下看不到焦點，R1 打出後也要知道 AI-1 當時看得到 AI-3 被 finesse 的 R1，
+	// 使用者的 1 不是 R1——t5 使用者先打 slot 1 是 Order Chop Move，AI-1 的 slot 4（Y5）被 Chop Move，t19 不必再救
+	codes := "h2R h01 h0G p1 p1 p1 p4 h2B p3 d3 h13 d4 p2 h34 p3 p3 p3 p1"
+	g, bots := replayCodes(t, 4, 1795665847682536000, 13, codes)
+	a := bots[2].Act(g.View(2))
+	if !bots[2].s.notes[g.Hands[1][3].Card.ID].cm {
+		t.Fatalf("AI-2 該記得 AI-1 的 slot 4 被 Order Chop Move")
+	}
+	if a.Type == game.ActHint && a.Target == 1 && a.Hint.Kind == game.HintRank && a.Hint.Rank == 5 {
+		t.Fatalf("AI-2 不必用「5」救已被 Chop Move 的 Y5（%s）", bots[2].Why())
+	}
+}
