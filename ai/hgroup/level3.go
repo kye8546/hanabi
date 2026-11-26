@@ -473,12 +473,16 @@ func (s *state) holderView(y int, mine [numIdents]int) idSet {
 // brokenCards 找出隊友手上違反 Good Touch、需要 Fix Clue 的牌（值為 true 表示他會把它當成能打的牌而打錯）：
 // 他以為能打但其實不能打、其實是垃圾、筆記和實際牌面矛盾，或和別處被拿到的牌重複
 // （兩張的持有者都不知道時；有人知道的話他會 Sarcastic Discard）。
-// 我計畫的 Hidden Finesse 要先被當成 prompt 打出的已提示牌（筆記和實際牌面不同是故意的，它現在能打）不算。
+// 要先被打出的 layer 不算（筆記和實際牌面不同是故意的，它現在能打）：我計畫的 Hidden Finesse 要先被當成 prompt 打出的已提示牌，
+// 以及某個提示的解讀裡 Layered Finesse 要先盲打出的牌——我是那個提示的接收者時看不到焦點、沒有計畫，只有解讀
+// （使用者回報 20261126-124127 t11：藍色點 AI-2 的 B2、Layered Finesse AI-3 的 R1 → B1，AI-2 把被記成 B1 的 R1 當成筆記錯，
+// 用紅色「修」它，AI-3 反而不知道要盲打，t12 棄牌）。
 func (s *state) brokenCards() map[int]bool {
 	out := map[int]bool{}
 	hidden := func(y int) bool {
+		layer := func(d dep) bool { return d.card == y && d.layers > 0 }
 		for _, rec := range s.recs {
-			if slices.ContainsFunc(rec.plan, func(d dep) bool { return d.card == y && !d.finesse && d.layers > 0 }) {
+			if slices.ContainsFunc(rec.plan, layer) || slices.ContainsFunc(rec.cands, func(c cand) bool { return slices.ContainsFunc(c.deps, layer) }) {
 				return true
 			}
 		}

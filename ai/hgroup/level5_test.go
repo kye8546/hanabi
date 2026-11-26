@@ -665,3 +665,15 @@ func TestL5LayeredSelfFinesseAfterProvenColor(t *testing.T) {
 		t.Errorf("AI-1 該接著盲打 G2，卻 %v（%s）", a, bots[1].Why())
 	}
 }
+
+func TestL5LayerIsNotBrokenForReceiver(t *testing.T) {
+	// 使用者回報 20261126-124127：t6 AI-1 藍色點 AI-2 的 B2，AI-3 的 finesse position（W2 已被白色 finesse）之後是 R1、再來是 B1，
+	// 是 Layered Finesse。AI-2 是接收者、看不到焦點，只有解讀；AI-3 被記成 B1 的 R1 是要先盲打出的 layer，不是筆記錯，
+	// t11 不該用紅色「修」它（修了 AI-3 反而不知道要盲打，t12 棄牌）
+	codes := "h23 h0W p1 p1 p1 h2B p2 p1 h25 h04"
+	g, bots := replayCodes(t, 4, 1795668087257812000, 13, codes)
+	a := bots[2].Act(g.View(2))
+	if a.Type == game.ActHint && a.Target == 3 {
+		t.Fatalf("AI-2 不該提示 AI-3 的 layer（%s）", bots[2].Why())
+	}
+}
