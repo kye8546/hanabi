@@ -326,6 +326,8 @@ func endReasonText(reason game.EndReason) string {
 		return "所有煙火全部完成！"
 	case game.EndDeckOut:
 		return "牌堆用盡，最後一輪結束"
+	case game.EndMaxReached:
+		return "已拿到這局還拿得到的最高分"
 	}
 	return ""
 }

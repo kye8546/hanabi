@@ -138,6 +138,8 @@ func (g *Game) Apply(a Action) ([]Event, error) {
 		g.end(EndStrikes)
 	case g.FireworkScore() == g.Variant.MaxScore():
 		g.end(EndPerfect)
+	case g.EndAtMax && g.FireworkScore() == g.MaxReachable():
+		g.end(EndMaxReached)
 	case g.FinalTurnsLeft > 0:
 		g.FinalTurnsLeft--
 		if g.FinalTurnsLeft == 0 {

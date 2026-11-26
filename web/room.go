@@ -58,6 +58,9 @@ type room struct {
 	humans  []*webHuman    // 依座位，AI 座位是 nil（開始時建立，之後不再改變）
 	views   []*snapshot    // 每個真人座位最新的遊戲畫面（render 再補上座位等資訊）
 	snaps   [][]byte       // 每個座位要送出的畫面 JSON
+	acts    []game.Action  // 到目前為止的行動（publish 時更新），查看過去的場面時用來重播
+	hnotes  map[int]string // notes 的副本（publish 時更新），給查看過去的場面用
+	over    bool           // 遊戲已結束（publish 時更新）
 	ver     int            // 畫面的版本，每次 render 加 1（給輪詢用）
 	subs    map[chan struct{}]bool
 	conns   []int       // 每個座位目前的連線數（SSE 與等待中的輪詢）
@@ -108,6 +111,7 @@ func newRoom(id string, cfg roomConfig, logDir string, aiDelay time.Duration) (*
 	if err != nil {
 		return nil, err
 	}
+	g.EndAtMax = true // 網頁版和 Hanab Live 一樣：拿到還拿得到的最高分就提早結束
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &room{id: id, n: cfg.n, va: cfg.va, seed: cfg.seed, level: cfg.level, aiDelay: aiDelay, logDir: logDir,
 		ctx: ctx, cancel: cancel, g: g,
@@ -244,12 +248,22 @@ func (r *room) publish() {
 	views := make([]*snapshot, r.n)
 	for s, h := range r.humans {
 		if h != nil {
-			v := buildSnapshot(r.g.View(s), r.level, r.seed, r.notes)
-			views[s] = &v
+			v := r.g.View(s)
+			if r.g.Over {
+				revealOwn(&v, r.g) // 結束後每個人都看得到自己的手牌
+			}
+			sn := buildSnapshot(v, r.level, r.seed, r.notes)
+			views[s] = &sn
 		}
+	}
+	acts := actionsOf(r.g.Log)
+	notes := make(map[int]string, len(r.notes))
+	for t, n := range r.notes {
+		notes[t] = n
 	}
 	r.mu.Lock()
 	r.views = views
+	r.acts, r.hnotes, r.over = acts, notes, r.g.Over
 	r.render()
 	r.mu.Unlock()
 }
@@ -258,13 +272,7 @@ func (r *room) publish() {
 // mu 要鎖著；不讀遊戲狀態，所以 HTTP 那邊（入座、AI 接手、上下線）也能呼叫。
 func (r *room) render() {
 	multi := r.multi()
-	seats := make([]seatJSON, r.n)
-	for s := range r.n {
-		seats[s] = seatJSON{Name: r.names[s], Kind: kindNames[r.kinds[s]], Online: r.online(s)}
-		if r.humans != nil && r.humans[s] != nil {
-			seats[s].Takeover = r.humans[s].takeover
-		}
-	}
+	seats := r.seatsJSON()
 	for s := range r.n {
 		r.snaps[s] = nil
 		if r.kinds[s] != seatHuman {
@@ -302,6 +310,18 @@ func (r *room) render() {
 		default: // 還沒讀走上一次通知，反正會讀到最新的
 		}
 	}
+}
+
+// seatsJSON 是每個座位是誰、在不在線上（mu 要鎖著）。
+func (r *room) seatsJSON() []seatJSON {
+	seats := make([]seatJSON, r.n)
+	for s := range r.n {
+		seats[s] = seatJSON{Name: r.names[s], Kind: kindNames[r.kinds[s]], Online: r.online(s)}
+		if r.humans != nil && r.humans[s] != nil {
+			seats[s].Takeover = r.humans[s].takeover
+		}
+	}
+	return seats
 }
 
 // online：座位上的人現在連著（mu 要鎖著）。
@@ -491,6 +511,40 @@ func (r *room) send(seat int, c command) reply {
 	h.waiting = false // 先佔住，同時送來的第二個指令會被拒絕
 	r.mu.Unlock()
 	return h.deliver(c)
+}
+
+// history 回傳座位 seat 在第 turn 回合行動之前看到的場面（JSON）：用同一個種子重播之前的行動，所以只看得到
+// 他當時看得到的東西（自己的手牌照樣被遮蔽；遊戲結束後才公開）。不碰 run 的 goroutine 的遊戲狀態。
+func (r *room) history(seat, turn int) ([]byte, error) {
+	r.mu.Lock()
+	if !r.started || r.views == nil || r.views[seat] == nil {
+		r.mu.Unlock()
+		return nil, errors.New("還沒開始")
+	}
+	acts, notes, over := r.acts, r.hnotes, r.over
+	multi, seats, names := r.multi(), r.seatsJSON(), r.names
+	r.mu.Unlock()
+	if turn < 1 || turn > len(acts)+1 {
+		return nil, fmt.Errorf("沒有第 %d 回合", turn)
+	}
+	g, err := game.NewVariant(r.n, r.va, r.seed)
+	if err != nil {
+		return nil, err
+	}
+	g.EndAtMax = true
+	for _, a := range acts[:turn-1] {
+		if _, err := g.Apply(a); err != nil {
+			return nil, err
+		}
+	}
+	v := g.View(seat)
+	if over {
+		revealOwn(&v, g)
+	}
+	s := buildSnapshot(v, r.level, r.seed, notes)
+	// 座位、名字等照目前的狀態
+	s.Phase, s.Seat, s.Host, s.Multi, s.Seats, s.Names, s.Seed = "history", seat, seat == 0, multi, seats, names, ""
+	return json.Marshal(s)
 }
 
 // paced 是 AI 的座位：輪到他時先把目前的畫面推給真人，每一手至少間隔 aiDelay，讓人看得出發生了什麼。

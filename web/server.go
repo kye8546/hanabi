@@ -59,6 +59,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/poll", s.poll)
 	mux.HandleFunc("POST /api/act", s.act)
 	mux.HandleFunc("GET /api/log", s.downloadLog)
+	mux.HandleFunc("GET /api/history", s.history)
 	return mux
 }
 
@@ -489,5 +490,25 @@ func (s *Server) downloadLog(w http.ResponseWriter, req *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="hanabi-%s.log"`, r.id))
+	w.Write(b)
+}
+
+// history 回傳某一回合行動之前的場面（點紀錄中的一行時檢視用）：?turn=N 是第 N 回合開始前。
+func (s *Server) history(w http.ResponseWriter, req *http.Request) {
+	r, seat := s.lookup(w, req)
+	if r == nil {
+		return
+	}
+	turn, err := strconv.Atoi(req.URL.Query().Get("turn"))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, reply{Error: "回合不對"})
+		return
+	}
+	b, err := r.history(seat, turn)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, reply{Error: err.Error()})
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Write(b)
 }

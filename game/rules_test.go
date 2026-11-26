@@ -343,6 +343,32 @@ func TestPerfectEndsImmediately(t *testing.T) {
 	}
 }
 
+// EndAtMax：唯一的 B5 被棄掉後，最多只能拿 24 分；打出最後一張拿得到的牌（W5）就提早結束。關閉時照常繼續。
+func TestEndAtMaxReachable(t *testing.T) {
+	for _, on := range []bool{true, false} {
+		g := newTestGame(t, 2, []Card{c(White, 5)})
+		g.Fireworks = [NumColors]Rank{5, 5, 5, 4, 4}
+		g.Discards = []Card{c(Blue, 5)}
+		g.EndAtMax = on
+		evs := mustApply(t, g, Play(0))
+		if g.Over != on {
+			t.Fatalf("EndAtMax=%v：拿到最高分 24 後 over=%v", on, g.Over)
+		}
+		if on && (g.EndReason != EndMaxReached || evs[len(evs)-1].Type != EvGameOver || g.Score() != 24) {
+			t.Errorf("應以 EndMaxReached 結束、得 24 分，reason=%v score=%d", g.EndReason, g.Score())
+		}
+	}
+	// 還沒拿到最高分時不結束
+	g := newTestGame(t, 2, []Card{c(White, 4)})
+	g.Fireworks = [NumColors]Rank{5, 5, 5, 4, 3}
+	g.Discards = []Card{c(Blue, 5)}
+	g.EndAtMax = true
+	mustApply(t, g, Play(0))
+	if g.Over {
+		t.Error("最高分 24、目前 23，不該結束")
+	}
+}
+
 func TestFinalRound(t *testing.T) {
 	for n := MinPlayers; n <= MaxPlayers; n++ {
 		g, _ := New(n, 3)

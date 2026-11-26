@@ -42,6 +42,10 @@ type Game struct {
 	Over           bool
 	EndReason      EndReason
 	Log            []Event
+
+	// EndAtMax：煙火進度已經等於這局還拿得到的最高分（有牌面的所有張數都被棄掉，滿分已不可能）時提早結束，
+	// 和 Hanab Live 一樣。預設關閉（console 與 AI 的自我對局照官方規則打到牌堆用盡）；網頁版開啟。
+	EndAtMax bool
 }
 
 // New 建立一局標準 5 色的新遊戲。相同 seed 會得到相同牌序，方便重現牌局。
@@ -81,6 +85,9 @@ func (g *Game) FireworkScore() int {
 	}
 	return s
 }
+
+// MaxReachable 回傳這局還拿得到的最高分（見 PlayerView.MaxReachable）。
+func (g *Game) MaxReachable() int { return maxReachable(g.Variant, g.Fireworks, g.Discards) }
 
 // Score 回傳官方計分：三道閃電結束得 0 分，否則為煙火總進度。
 func (g *Game) Score() int {

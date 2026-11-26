@@ -113,15 +113,17 @@ func (v PlayerView) LegalHints() []Action {
 
 // MaxReachable 回傳這局還拿得到的最高分：每種顏色從下一張要打的數字起，
 // 遇到某個牌面所有張數都已被棄掉（含打錯）就停，之後的牌都拿不到。
-func (v PlayerView) MaxReachable() int {
+func (v PlayerView) MaxReachable() int { return maxReachable(v.Variant, v.Fireworks, v.Discards) }
+
+func maxReachable(va Variant, fireworks [NumColors]Rank, discards []Card) int {
 	var gone [NumColors][MaxRank + 1]int
-	for _, c := range v.Discards {
+	for _, c := range discards {
 		gone[c.Color][c.Rank]++
 	}
 	best := 0
-	for _, c := range v.Colors() {
+	for _, c := range va.Colors() {
 		for r := Rank(1); r <= MaxRank; r++ {
-			if r > v.Fireworks[c] && gone[c][r] >= Copies(c, r) {
+			if r > fireworks[c] && gone[c][r] >= Copies(c, r) {
 				break
 			}
 			best++

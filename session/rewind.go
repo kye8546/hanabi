@@ -54,6 +54,7 @@ func Rewind(g *game.Game, seed uint64, seat int, newPlayers func() []player.Play
 	if err != nil {
 		return g, nil, 0, false
 	}
+	ng.EndAtMax = g.EndAtMax
 	ps := newPlayers()
 	for _, x := range acts[:last] {
 		p := ng.Current

@@ -118,6 +118,29 @@ func toHint(h game.Hint) hintJSON {
 	return hintJSON{Kind: "rank", Color: -1, Rank: int(h.Rank)}
 }
 
+// actionsOf 從事件紀錄取出依序執行過的行動（重播用）。
+func actionsOf(log []game.Event) []game.Action {
+	var out []game.Action
+	for _, e := range log {
+		switch e.Type {
+		case game.EvPlay, game.EvMisplay:
+			out = append(out, game.Play(e.Slot))
+		case game.EvDiscard:
+			out = append(out, game.Discard(e.Slot))
+		case game.EvHint:
+			out = append(out, game.Action{Type: game.ActHint, Target: e.Target, Hint: e.Hint})
+		}
+	}
+	return out
+}
+
+// revealOwn 公開 v 自己的手牌（遊戲結束後）。
+func revealOwn(v *game.PlayerView, g *game.Game) {
+	for i, hc := range g.Hands[v.Seat] {
+		v.Hands[v.Seat][i].Card, v.Hands[v.Seat][i].Visible = hc.Card, true
+	}
+}
+
 // lobbySnapshot 是等待室的畫面：只有這局的設定（座位等資訊由 room.render 補上）。
 func lobbySnapshot(va game.Variant, level int, seed uint64) snapshot {
 	return snapshot{

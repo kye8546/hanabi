@@ -7,12 +7,13 @@ const COLORS = [
 ];
 const RAINBOW = 7;
 const MAX_HINTS = 8, MAX_STRIKES = 3;
-const END_TEXT = { 1: '三道閃電，煙火秀失敗', 2: '所有煙火全部完成！', 3: '牌堆用盡，最後一輪結束' };
+const END_TEXT = { 1: '三道閃電，煙火秀失敗', 2: '所有煙火全部完成！', 3: '牌堆用盡，最後一輪結束', 4: '已拿到這局還拿得到的最高分' };
 
 const $ = (sel) => document.querySelector(sel);
 const S = {
   cfg: null, room: null, token: null, snap: null, es: null,
-  showNeg: false, cm: new Set(), resultShown: false,
+  showNeg: false, notes: new Map(), resultShown: false,
+  hist: null, // 正在檢視的過去場面：{ turn, snap }
 };
 
 // ---------- 小工具 ----------
@@ -99,7 +100,7 @@ async function loadConfig() {
 // 首頁。joinCode：直接切到「加入房間」並查這個房號（打開邀請連結時）
 function showSetup(err, joinCode) {
   closeStream();
-  S.room = S.token = S.snap = null;
+  S.room = S.token = S.snap = S.hist = null;
   setRoomURL(null);
   views('setup');
   document.title = '花火 Hanabi';
@@ -403,7 +404,8 @@ function roomGone(msg) {
 // 或連不上，就改用長輪詢；串流被緩衝時記住這個網址要用輪詢（下一局不必再等）。
 function openStream() {
   closeStream();
-  S.cm = new Set(JSON.parse(store('hanabi.cm.' + S.room) || '[]'));
+  loadNotes();
+  S.hist = null;
   if (store('hanabi.poll') === '1') { poll(); return; }
   const es = new EventSource('api/stream?' + qs());
   S.es = es;
@@ -483,7 +485,9 @@ async function act(cmd) {
 function render() {
   const s = S.snap;
   if (!s) return;
-  if (s.phase === 'lobby') { renderLobby(s); return; }
+  if (s.phase === 'lobby') { S.hist = null; renderLobby(s); return; }
+  // 檢視過去的場面時，盤面、手牌改畫那時的樣子；紀錄、工具列照現在
+  const d = S.hist ? S.hist.snap : s;
   views('game');
   hideMenu(); // 畫面重畫後選單指向的牌已經不在了
   document.title = s.yourTurn ? '● 輪到你了 · 花火' : '花火 Hanabi';
@@ -497,13 +501,16 @@ function render() {
   neg.classList.toggle('on', S.showNeg);
   $('#btn-new').textContent = s.multi ? '離開' : '新遊戲';
 
-  renderStatus(s);
-  renderBoard(s);
-  renderHands(s);
+  renderStatus(d);
+  renderBoard(d);
+  renderHands(d);
   renderLog(s);
+  $('#game').classList.toggle('viewing-past', !!S.hist);
 
   const tl = $('#turnline');
-  if (s.error) {
+  if (S.hist) {
+    renderHistBar(tl, s);
+  } else if (s.error) {
     tl.innerHTML = `<span class="bad">${esc(s.error)}</span>`;
   } else if (s.over) {
     tl.textContent = '遊戲結束';
@@ -624,7 +631,7 @@ function handSection(s, seat) {
   if (st.takeover) label += ' <span class="badge warn">AI 接手中</span>';
   if (seat === s.current && !s.over) label += `<span class="turn">${mine ? '輪到你' : '行動中'}</span>`;
   const header = el('header', '', label);
-  if (s.multi && st.kind === 'human' && !s.over && !(mine && st.takeover)) {
+  if (!S.hist && s.multi && st.kind === 'human' && !s.over && !(mine && st.takeover)) {
     const on = !st.takeover;
     const b = el('button', 'mini', on ? (mine ? '暫時交給 AI' : '讓 AI 接手') : '取消 AI 接手');
     b.addEventListener('click', () => {
@@ -636,19 +643,37 @@ function handSection(s, seat) {
   }
   sec.append(header);
   const hand = el('div', 'hand');
+  const act = S.hist ? histEvent() : null; // 檢視過去時，標出接下來這一手動到的牌
   s.hands[seat].forEach((k, i) => {
     const slot = el('div', 'slot');
     slot.dataset.slot = i;
-    const pos = el('div', 'pos', `${i + 1}${S.cm.has(k.id) ? ' <span class="cm">cm</span>' : ''}`);
-    const card = mine ? backCard(k) : faceCard(k);
+    let actTag = '';
+    if (act) {
+      if (act.type === 'hint' && act.target === seat && act.touched.includes(i)) actTag = 'hint';
+      else if (act.type !== 'hint' && act.player === seat && act.slot === i) actTag = act.type;
+      if (actTag) slot.classList.add('act-' + actTag);
+    }
+    const tag = actTag ? ` <span class="act-tag">${{ hint: '被提示', play: '打出', misplay: '打錯', discard: '棄掉' }[actTag]}</span>` : '';
+    const pos = el('div', 'pos', `${i + 1}${hasCM(k.id) ? ' <span class="cm">cm</span>' : ''}${tag}`);
+    const revealed = mine && k.color >= 0; // 遊戲結束後公開的自己的牌
+    const card = mine && !revealed ? backCard(k) : faceCard(k);
+    if (revealed) card.classList.add('revealed');
     if (k.clued) card.classList.add('clued');
     const btn = el('button', 'cardbtn');
     btn.append(card);
     btn.title = mine ? `你的位置 ${i + 1}` : `${s.names[seat]} 的位置 ${i + 1}`;
     btn.addEventListener('click', (ev) => { ev.stopPropagation(); openMenu(btn, seat, i); });
     slot.append(pos, btn);
+    const note = S.notes.get(k.id);
+    if (note) {
+      const nl = el('button', 'note-line', noteHTML(note));
+      nl.title = `筆記：${note}（點一下修改）`;
+      nl.addEventListener('click', (ev) => { ev.stopPropagation(); editNote(k.id, mine ? `你的位置 ${i + 1}` : `${s.names[seat]} 的位置 ${i + 1}`); });
+      slot.append(nl);
+    }
     if (mine) {
       if (S.showNeg) slot.append(el('div', 'know', possRows(k)));
+      else if (revealed) slot.append(el('div', 'know', knownShort(k)));
     } else {
       slot.append(el('div', 'know', S.showNeg ? possRows(k) : knownShort(k)));
     }
@@ -690,9 +715,14 @@ function renderLog(s) {
   // 自己上一次行動之後的事件是「最近發生」
   let since = 0;
   s.log.forEach((e, i) => { if (e.player === s.seat && e.type !== 'over') since = i + 1; });
-  ol.innerHTML = s.log.map((e, i) =>
-    `<li class="${i >= since ? 'recent' : ''} ${e.player === s.seat && e.type !== 'over' ? 'self' : ''}"><span class="t">${e.turn}</span>${describe(e, s)}</li>`).join('');
-  ol.scrollTop = ol.scrollHeight;
+  const viewing = S.hist ? S.hist.turn : -1;
+  ol.innerHTML = s.log.map((e, i) => {
+    const cls = [i >= since ? 'recent' : '', e.player === s.seat && e.type !== 'over' ? 'self' : '', e.type !== 'over' && e.turn === viewing ? 'viewing' : ''];
+    const attr = e.type === 'over' ? '' : ` data-turn="${e.turn}" title="點一下檢視這一手之前的場面"`;
+    return `<li class="${cls.join(' ')}"${attr}><span class="t">${e.turn}</span>${describe(e, s)}</li>`;
+  }).join('');
+  const cur = ol.querySelector('.viewing');
+  if (cur) cur.scrollIntoView({ block: 'nearest' }); else ol.scrollTop = ol.scrollHeight;
   // 窄螢幕的紀錄在最下面，自己的牌上方另外列出最近發生的事
   $('#recent').innerHTML = s.log.slice(since).map((e) => `<li>${describe(e, s)}</li>`).join('');
 }
@@ -705,7 +735,7 @@ function hideMenu() {
 }
 
 function openMenu(anchor, seat, slot) {
-  const s = S.snap;
+  const s = S.hist ? S.hist.snap : S.snap;
   const k = s.hands[seat][slot];
   const mine = seat === s.seat;
   const m = $('#menu');
@@ -717,8 +747,11 @@ function openMenu(anchor, seat, slot) {
     m.append(b);
     return b;
   };
-  const notTurn = s.over ? '遊戲已結束' : (s.takeover ? 'AI 正在替你行動' : (!s.yourTurn ? '還沒輪到你' : ''));
-  if (mine) {
+  const notTurn = S.hist ? '正在檢視過去的場面' : s.over ? '遊戲已結束' : (s.takeover ? 'AI 正在替你行動' : (!s.yourTurn ? '還沒輪到你' : ''));
+  const where = mine ? `你的位置 ${slot + 1}` : `${s.names[seat]} 的位置 ${slot + 1}`;
+  if (S.hist) {
+    m.append(el('div', 'menu-title', esc(where)));
+  } else if (mine) {
     m.append(el('div', 'menu-title', `你的位置 ${slot + 1}`));
     add('打出', () => act({ cmd: 'play', slot }), notTurn, notTurn);
     const full = s.hints >= MAX_HINTS ? '提示滿 8 個，不能棄牌' : '';
@@ -739,7 +772,8 @@ function openMenu(anchor, seat, slot) {
     }
     if (notTurn || noTok) m.append(el('div', 'menu-note', esc(notTurn || noTok)));
   }
-  add(S.cm.has(k.id) ? '取消 cm 標記' : '標記為 Chop Moved（cm）', () => { toggleCM(k.id); hideMenu(); });
+  add(S.notes.has(k.id) ? '修改筆記…' : '寫筆記…', () => { hideMenu(); editNote(k.id, where); });
+  add(hasCM(k.id) ? '取消 cm 標記' : '標記為 Chop Moved（cm）', () => { toggleCM(k.id); hideMenu(); });
 
   m.hidden = false;
   const r = anchor.getBoundingClientRect();
@@ -753,14 +787,174 @@ function openMenu(anchor, seat, slot) {
   m.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
 }
 
-function toggleCM(id) {
-  if (S.cm.has(id)) S.cm.delete(id); else S.cm.add(id);
-  store('hanabi.cm.' + S.room, JSON.stringify([...S.cm]));
+// ---------- 卡片筆記（H-Group 的 Card Notes） ----------
+// 每張牌（用牌 ID 記，牌移動、回溯後照樣跟著）一段文字，只存在這個瀏覽器（每個房間分開）。
+// 牌面（r1、b、3）顯示成彩色標籤；cm（Chop Moved）、f（finesse）、kt（已知垃圾）等關鍵字顯示成標記。
+
+const NOTE_KEYWORDS = {
+  cm: { label: 'cm', title: '被 Chop Move', cls: 'cm' },
+  f: { label: 'f', title: '被 finesse', cls: 'kw-f' },
+  kt: { label: 'kt', title: '已知垃圾', cls: 'kw-kt' },
+  sk: { label: 'sk', title: 'Sarcastic / 重複的牌，之後會棄掉', cls: 'kw-kt' },
+  p: { label: 'p', title: '被 prompt', cls: 'kw-f' },
+};
+
+function loadNotes() {
+  S.notes = new Map(Object.entries(JSON.parse(store('hanabi.notes.' + S.room) || '{}')).map(([k, v]) => [Number(k), v]));
+  // 舊版只有 cm 標記：搬進筆記
+  const old = JSON.parse(store('hanabi.cm.' + S.room) || '[]');
+  if (old.length) {
+    for (const id of old) if (!hasCM(id)) S.notes.set(id, ((S.notes.get(id) || '') + ' cm').trim());
+    store('hanabi.cm.' + S.room, null);
+    saveNotes();
+  }
+}
+
+function saveNotes() {
+  store('hanabi.notes.' + S.room, JSON.stringify(Object.fromEntries(S.notes)));
+}
+
+function setNote(id, text) {
+  text = text.trim();
+  if (text) S.notes.set(id, text); else S.notes.delete(id);
+  saveNotes();
   render();
 }
 
+function noteTokens(text) { return text.split(/[\s,，、/]+/).filter(Boolean); }
+
+function hasCM(id) { return noteTokens(S.notes.get(id) || '').some((t) => t.toLowerCase() === 'cm'); }
+
+function toggleCM(id) {
+  const ts = noteTokens(S.notes.get(id) || '');
+  setNote(id, (hasCM(id) ? ts.filter((t) => t.toLowerCase() !== 'cm') : [...ts, 'cm']).join(' '));
+}
+
+const LETTER_COLOR = Object.fromEntries(COLORS.map((c, i) => [c.L.toLowerCase(), i]));
+
+// 筆記顯示成標籤：牌面 / 顏色 / 數字、關鍵字，其他照原文
+function noteHTML(text) {
+  return noteTokens(text).map((t) => {
+    const lo = t.toLowerCase();
+    const id = /^([a-z])([1-5])$/.exec(lo);
+    if (id && id[1] in LETTER_COLOR) return `<span class="chip c-${COLORS[LETTER_COLOR[id[1]]].L}">${COLORS[LETTER_COLOR[id[1]]].L}${id[2]}</span>`;
+    if (lo.length === 1 && lo in LETTER_COLOR && !(lo in NOTE_KEYWORDS)) return `<b class="t-${COLORS[LETTER_COLOR[lo]].L}">${COLORS[LETTER_COLOR[lo]].L}</b>`;
+    if (/^[1-5]$/.test(lo)) return `<b>${lo}</b>`;
+    const kw = NOTE_KEYWORDS[lo];
+    if (kw) return `<span class="nkw ${kw.cls}" title="${kw.title}">${kw.label}</span>`;
+    return `<span>${esc(t)}</span>`;
+  }).join(' ');
+}
+
+// 筆記編輯：自由輸入，或點牌面 / 關鍵字切換（加上或拿掉）
+function editNote(id, where) {
+  const s = S.hist ? S.hist.snap : S.snap;
+  const kw = Object.entries(NOTE_KEYWORDS).map(([k, v]) =>
+    `<button type="button" class="nkw-btn" data-tok="${k}" title="${v.title}">${v.label}<small>${v.title}</small></button>`).join('');
+  const grid = s.colors.map((c) => `<div class="ng-row">${[1, 2, 3, 4, 5].map((r) =>
+    `<button type="button" class="chip c-${COLORS[c].L}" data-tok="${COLORS[c].L.toLowerCase()}${r}">${COLORS[c].L}${r}</button>`).join('')}</div>`).join('');
+  dialog(`<h2>筆記：${esc(where)}</h2>
+    <input id="note-input" autocomplete="off" placeholder="例如 r1 b1、cm、kt" value="${esc(S.notes.get(id) || '')}">
+    <div class="note-preview" id="note-preview"></div>
+    <div class="note-grid">${grid}</div>
+    <div class="note-kws">${kw}</div>
+    <p class="muted small">點牌面或標記會加上 / 拿掉。筆記只存在這個瀏覽器，跟著這張牌移動。</p>`, [
+    { label: '清除', onClick: () => setNote(id, '') },
+    { label: '取消' },
+    { label: '儲存', primary: true, onClick: () => setNote(id, $('#note-input').value) },
+  ]);
+  const input = $('#note-input');
+  const sync = () => {
+    const ts = noteTokens(input.value).map((t) => t.toLowerCase());
+    $('#note-preview').innerHTML = noteHTML(input.value) || '<span class="muted">（空白）</span>';
+    for (const b of document.querySelectorAll('#dialog [data-tok]')) b.classList.toggle('on', ts.includes(b.dataset.tok));
+  };
+  for (const b of document.querySelectorAll('#dialog [data-tok]')) {
+    b.addEventListener('click', () => {
+      const ts = noteTokens(input.value);
+      const i = ts.findIndex((t) => t.toLowerCase() === b.dataset.tok);
+      if (i >= 0) ts.splice(i, 1); else ts.push(b.dataset.tok);
+      input.value = ts.join(' ');
+      sync();
+    });
+  }
+  input.addEventListener('input', sync);
+  input.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Enter') return;
+    ev.preventDefault();
+    setNote(id, input.value);
+    $('#dialog').close();
+  });
+  sync();
+  input.focus();
+  input.select();
+}
+
+// ---------- 檢視過去的場面 ----------
+
+// 紀錄裡可以檢視的行動（不含結束）
+function histTurns() { return S.snap.log.filter((e) => e.type !== 'over').map((e) => e.turn); }
+
+function histEvent() { return S.hist && S.snap.log.find((e) => e.type !== 'over' && e.turn === S.hist.turn); }
+
+async function viewHistory(turn) {
+  hideMenu();
+  let out;
+  try {
+    const res = await fetch(`api/history?${qs()}&turn=${turn}`, { cache: 'no-store' });
+    out = await res.json();
+    if (!res.ok) throw new Error(out.error);
+  } catch (e) {
+    toast(e.message || '連不上伺服器', 'error');
+    return;
+  }
+  S.hist = { turn, snap: out };
+  render();
+}
+
+function stepHistory(delta) {
+  if (!S.hist) return;
+  const ts = histTurns();
+  const i = ts.indexOf(S.hist.turn) + delta;
+  if (i < 0) return;
+  if (i >= ts.length) { leaveHistory(); return; }
+  viewHistory(ts[i]);
+}
+
+function leaveHistory() {
+  if (!S.hist) return;
+  S.hist = null;
+  hideMenu();
+  render();
+}
+
+function renderHistBar(tl, s) {
+  const e = histEvent();
+  const ts = histTurns();
+  const i = ts.indexOf(S.hist.turn);
+  tl.innerHTML = `<span class="histbar"><b>檢視第 ${S.hist.turn} 回合之前的場面</b>
+    <span class="hist-next">${e ? '接下來：' + describe(e, s) : ''}</span>
+    <span class="hist-nav"><button id="hist-prev" ${i <= 0 ? 'disabled' : ''} title="上一手（←）">◀</button><button id="hist-next" title="下一手（→）">▶</button>
+    <button class="primary" id="hist-exit" title="Esc">回到現在</button></span></span>`;
+  $('#hist-prev').addEventListener('click', () => stepHistory(-1));
+  $('#hist-next').addEventListener('click', () => stepHistory(1));
+  $('#hist-exit').addEventListener('click', leaveHistory);
+}
+
+$('#log').addEventListener('click', (ev) => {
+  const li = ev.target.closest('li[data-turn]');
+  if (!li) return;
+  const turn = Number(li.dataset.turn);
+  if (S.hist && S.hist.turn === turn) leaveHistory(); else viewHistory(turn);
+});
+
 document.addEventListener('click', (ev) => { if (!$('#menu').contains(ev.target)) hideMenu(); });
-document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') hideMenu(); });
+document.addEventListener('keydown', (ev) => {
+  if ($('#dialog').open) return;
+  if (ev.key === 'Escape') { if (!$('#menu').hidden) hideMenu(); else leaveHistory(); }
+  if (S.hist && ev.key === 'ArrowLeft') stepHistory(-1);
+  if (S.hist && ev.key === 'ArrowRight') stepHistory(1);
+});
 window.addEventListener('resize', hideMenu);
 window.addEventListener('scroll', hideMenu, true);
 

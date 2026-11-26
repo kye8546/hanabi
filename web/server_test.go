@@ -58,6 +58,7 @@ func TestPlayThrough(t *testing.T) {
 	undone := false
 	acted := -1 // 上線等也會推畫面，同一回合可能收到好幾次
 	deadline := time.After(60 * time.Second)
+	var final snapshot
 	for {
 		var s snapshot
 		select {
@@ -70,6 +71,7 @@ func TestPlayThrough(t *testing.T) {
 		}
 		if s.Over {
 			t.Logf("結束：%d 分，%d 回合", s.Score, s.Turn)
+			final = s
 			break
 		}
 		if !s.YourTurn || s.Turn == acted {
@@ -92,6 +94,35 @@ func TestPlayThrough(t *testing.T) {
 	post("/api/act"+q, `{"cmd":"auto"}`, &rep)
 	if rep.Error == "" {
 		t.Error("遊戲結束後還能下指令")
+	}
+	// 結束後看得到自己的手牌
+	for _, c := range final.Hands[final.Seat] {
+		if c.Color < 0 || c.Rank == 0 {
+			t.Errorf("遊戲結束後自己的牌應該公開：%+v", c)
+		}
+	}
+	// 檢視過去的場面：第 5 回合之前
+	var past snapshot
+	hres, err := http.Get(ts.URL + "/api/history" + q + "&turn=5")
+	if err != nil {
+		t.Fatal(err)
+	}
+	json.NewDecoder(hres.Body).Decode(&past)
+	hres.Body.Close()
+	if past.Phase != "history" || past.Turn != 5 || past.Over || len(past.Names) != 3 {
+		t.Errorf("第 5 回合之前的場面不對：phase=%s turn=%d over=%v names=%v", past.Phase, past.Turn, past.Over, past.Names)
+	}
+	for p, hand := range past.Hands {
+		for _, c := range hand {
+			if p != past.Seat && c.Color < 0 {
+				t.Errorf("座位 %d 的牌應該看得到：%+v", p, c)
+			}
+		}
+	}
+	if hres, err = http.Get(ts.URL + "/api/history" + q + "&turn=9999"); err != nil {
+		t.Fatal(err)
+	} else if hres.Body.Close(); hres.StatusCode != http.StatusBadRequest {
+		t.Errorf("不存在的回合回傳 %d，應該是 400", hres.StatusCode)
 	}
 	logRes, err := http.Get(ts.URL + "/api/log" + q)
 	if err != nil {

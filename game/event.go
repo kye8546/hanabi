@@ -20,6 +20,7 @@ const (
 	EndStrikes           // 三道閃電
 	EndPerfect           // 滿分（5 色 25 分、6 色 30 分）
 	EndDeckOut           // 牌堆抽完後的最後一輪結束
+	EndMaxReached        // 已拿到這局還拿得到的最高分（有牌面全被棄掉；Game.EndAtMax 開啟時）
 )
 
 // Event 描述一件已發生的事，供顯示層與 AI 回顧。依 Type 不同只有部分欄位有效。
