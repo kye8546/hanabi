@@ -185,6 +185,13 @@ func (s *state) keepsChop(p int) bool {
 	return false
 }
 
+// nextDiscardsSave：下一位 chop 上有必須保留的牌，而他下一手會棄 chop（不知道有牌可打，也沒有已知垃圾）。
+func (s *state) nextDiscardsSave() bool {
+	next := (s.me + 1) % s.n
+	chop := s.chop(next)
+	return chop >= 0 && s.needsSave(next, chop) && !s.keepsChop(next)
+}
+
 // failsOnMyTurn：這個解讀需要我現在盲打（finesse），但我推論出的計畫裡沒有，我不會打，它就會被排除。
 func (s *state) failsOnMyTurn(rec *clueRec, c cand) bool {
 	for _, d := range c.deps {

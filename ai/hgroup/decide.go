@@ -84,6 +84,13 @@ func (s *state) decide(v game.PlayerView) game.Action {
 		if !ok || mustClue && (a.Type == game.ActDiscard || onlyClue && a.Type != game.ActHint || s.misreadAsGeneration(a)) {
 			continue
 		}
+		// 用掉最後一個提示的提示被 Anxiety Play 擋下後，後面的步驟不能改給別的提示：一樣用掉最後一個提示，下一位
+		// 必須保留的 chop 照樣沒人救（他提示 0 個、沒牌可打，只能棄它）。棄牌換提示，賭他拿去提示別人、不棄 chop
+		// （使用者的判斷。使用者回報 20261127-115815 t36：救使用者 chop 上最後一張 Y4 的提示會讓他鎖手而被擋下，
+		// AI-3 改用最後一個提示點 AI-2 的 G3，使用者只能棄掉 Y4）
+		if anxious != nil && a.Type == game.ActHint && s.nextDiscardsSave() {
+			continue
+		}
 		// Level 9 The Anxiety Play：這一手之後下一位鎖手、提示 0 個，他就會打出最可能能打的牌；那張其實不能打時，
 		// 必須棄牌換一個提示給他（原文：「you have to discard to generate a clue for them」；不能被下面的 Scream 改回打牌）。
 		// 用掉最後一個提示的是提示時，先看後面的步驟有沒有別的事可做：打出確定能打的牌不會用掉提示（打出 5 還換回一個），

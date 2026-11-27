@@ -273,3 +273,14 @@ func TestL9DDAWithOneHintWhenNextHasPlay(t *testing.T) {
 		t.Fatalf("AI-2 在 Double Discard Situation 應給拖延提示，卻做了 %+v（%s）", a, bots[2].Why())
 	}
 }
+
+func TestL9AnxiousSaveNoOtherClue(t *testing.T) {
+	// 使用者回報 20261127-115815 t36：提示剩 1 個，使用者 chop 上是最後一張 Y4、沒牌可打；救它會讓他鎖手（Anxiety Play）
+	// 而被擋下，AI-3 改用最後一個提示點 AI-2 的 G3，使用者只能棄掉 Y4。該棄牌換提示，讓他有提示可給別人
+	codes := "h11 p3 h3B p4 h2B h3R p4 p4 h15 h05 d3 h24 d3 d4 p1 h2G d3 h21 p4 h2G d3 h2W p2 h02 h21 h32 p1 p2 d2 h05 p2 d4 h1W d4 p4"
+	g, bots := replayCodes(t, 4, 1795751895011653000, 13, codes)
+	a := bots[3].Act(g.View(3))
+	if a.Type != game.ActDiscard {
+		t.Fatalf("AI-3 該棄牌換提示，實際 %+v（%s）", a, bots[3].Why())
+	}
+}
