@@ -392,3 +392,14 @@ func TestBluffUndoesPromptNoteFromSeveralReadings(t *testing.T) {
 		t.Errorf("Cathy 不知道 3 是哪張，不該打牌，卻做了 %+v（%s）", a, bots[2].Why())
 	}
 }
+
+func TestPassedFinesseNotBluff(t *testing.T) {
+	// 使用者回報 20261130-112150 t4：使用者藍色點 AI-1 的 B2，AI-2、AI-3 的 finesse position 都是 B1；AI-2 讓給 AI-3、
+	// 改用綠色點 AI-1 的 G1、G3，AI-3 接著盲打出 B1。藍色的解讀不是焦點就是 B1、就是要有人打出 B1，
+	// AI-2 不可能在延後自己的 finesse 並 Bluff AI-3——AI-3 是在接藍色。AI-1 以前讀成綠色的 Bluff（G2 / G3），一直不打 G1
+	g, bots := replayCodes(t, 4, 1796008910840707000, 13, "h1B h01 h1G p1")
+	bots[1].Observe(g.View(1))
+	if n, _ := bots[1].s.note(13); n.poss != setOf(identOf(game.Green, 1)) {
+		t.Fatalf("AI-1 的綠牌應該確定是 G1，筆記是 %v", n.poss.list())
+	}
+}

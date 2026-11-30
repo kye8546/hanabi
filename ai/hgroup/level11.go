@@ -88,6 +88,16 @@ func (s *state) bluffBlocked(rec *clueRec, B, played int, x ident) bool {
 				passedNow = true
 			}
 		}
+		// 但只有那個提示有「完全用不到 x、焦點也不是 x」的解讀時才可能是延後：其他解讀不是焦點就是 x（給提示者看得到它，
+		// 不會 Bluff 出重複的 x），就是要有人打出 x（他看得到 B 的 finesse position 是 x，會認為 B 已被 finesse，
+		// Queued Bluff 不合法）——B 盲打出的 x 一定是在接那個提示（使用者回報 20261130-112150 t4：使用者藍色點 AI-1 的 B2，
+		// AI-2、AI-3 的 finesse position 都是 B1，AI-2 讓給 AI-3、改用綠色點 AI-1 的 G1，AI-3 盲打出 B1，
+		// AI-1 讀成綠色的 Bluff（G2 / G3），一直不打 G1）
+		if passedNow && !slices.ContainsFunc(append(slices.Clone(r.cands), r.fallback...), func(c cand) bool {
+			return c.id != x && !slices.ContainsFunc(c.deps, func(d dep) bool { return d.id == x })
+		}) {
+			passedNow = false
+		}
 		if r.target == s.me && B != s.me && rec != nil && (passedNow || !slices.ContainsFunc(append(slices.Clone(r.cands), r.fallback...), func(c cand) bool {
 			return slices.ContainsFunc(c.deps, func(d dep) bool { return d.player == B })
 		})) {
