@@ -364,16 +364,18 @@ func (s *state) doomsLaterChop(ev clueEval, hints int) (int, bool) {
 		if chop < 0 || !s.needsSave(p, chop) || s.keepsChop(p) && !s.mayScreamAt((p+s.n-1)%s.n, p) || ev.covers(p, chop) {
 			continue
 		}
-		if ev.target == p && ev.targetPlays {
+		if s.playsOnTurn(ev, p) {
 			// 這個提示讓他輪到時就打牌，那一手不會棄 chop（使用者回報 20261112-123423 t46：「3」讓 AI-3 打出 R3，
-			// 以前以為用掉最後一個提示後他會棄掉 chop 上的 R5，改給只點到垃圾 B2 的 Trash Chop Move，R3 晚了好幾回合）
+			// 以前以為用掉最後一個提示後他會棄掉 chop 上的 R5，改給只點到垃圾 B2 的 Trash Chop Move，R3 晚了好幾回合）。
+			// 要他盲打 / 被 prompt 現在就能打的連接牌也一樣（使用者回報 20261201-155350 t44：「3」點 AI-2 的 W3、finesse AI-1 的 W2，
+			// 以前以為 AI-1 會棄掉 chop 上的 W5，改用「5」救它，少打兩張）
 			continue
 		}
 		regen := false
 		for j := 1; j < k-1; j++ {
 			// 這個提示讓中間那位輪到時就打牌，他那一手不會棄牌換回提示（使用者回報 20261201-124441 t26：AI-1 用最後一個
 			// 提示讓 AI-2 打出 K2，AI-3 拿不到提示，使用者 chop 上的 K5 輪到他之前沒人能救；以前以為 AI-2 沒牌可打、會棄牌）
-			if q := (s.me + j) % s.n; !s.willPlay(q) && !(ev.target == q && ev.targetPlays) {
+			if q := (s.me + j) % s.n; !s.willPlay(q) && !s.playsOnTurn(ev, q) {
 				regen = true // 他可能棄牌換回提示，讓後面的人去救
 			}
 		}
@@ -381,13 +383,18 @@ func (s *state) doomsLaterChop(ev clueEval, hints int) (int, bool) {
 			continue
 		}
 		// 他前一位不打牌就會棄牌換回提示：輪到他時有一個提示，他有好的提示可給（play clue 或救別人的 chop）就不會棄 chop
-		if q := (s.me + k - 1) % s.n; !s.willPlay(q) && !(ev.target == q && ev.targetPlays) &&
+		if q := (s.me + k - 1) % s.n; !s.willPlay(q) && !s.playsOnTurn(ev, q) &&
 			s.nextHasRealClue(p, 1, append(slices.Clone(ev.touched), ev.cm...)) {
 			continue
 		}
 		return p, true
 	}
 	return 0, false
+}
+
+// playsOnTurn：給了 ev 之後，q 輪到時會打牌——他是接收者、輪到時就知道能打，或計畫要他打（盲打 / prompt）現在就能打的連接牌。
+func (s *state) playsOnTurn(ev clueEval, q int) bool {
+	return ev.target == q && ev.targetPlays || slices.ContainsFunc(ev.plan, func(d dep) bool { return d.player == q && s.playableNow(d.id) })
 }
 
 // mayScreamAt（Level 7）：q 會不會以為 p 下一手要棄 chop——p 不棄 chop 只因為手上有被 finesse、q 卻不知道的牌（knowsFinessed）。

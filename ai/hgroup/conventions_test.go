@@ -984,3 +984,14 @@ func TestDoomsLaterChopTargetPlays(t *testing.T) {
 		t.Fatalf("AI-1 該提示使用者救 K5，卻 %v（%s）", a, bots[1].Why())
 	}
 }
+
+// 使用者回報 20261201-155350 t44：提示剩 1 個，「3」點 AI-2 chop 上的 W3、finesse AI-1 的 W2，一次打出兩張。
+// AI-1 輪到時會盲打 W2、不會棄掉 chop 上的 W5，不必先用「5」救它。
+func TestDoomsLaterChopFinessed(t *testing.T) {
+	codes := "h31 h0B h0K p3 p4 h3R h02 p2 p2 h2B h3G p1 p4 h0W d4 p2 p4 h05 p3 d3 p3 h3B d4 p3 h2Y d4 p2 h14 d3 h2R d4 h2Y p1 d3 p1 p1 h3G d2 p3 p1 h13 p2 h0G"
+	g, bots := replayCodesVariant(t, 4, game.BlackSix, 1796111630578664000, 13, codes)
+	a := bots[3].Act(g.View(3))
+	if a.Type != game.ActHint || a.Target != 2 || a.Hint.Kind != game.HintRank || a.Hint.Rank != 3 {
+		t.Fatalf("AI-3 該給 AI-2「3」，卻 %v（%s）", a, bots[3].Why())
+	}
+}
