@@ -789,3 +789,14 @@ func TestBlindPlayDeniesVisibleCluedCard(t *testing.T) {
 		t.Fatalf("AI-3 該打出被「1」點到的 Y1，卻 %v（%s）", a, bots[3].Why())
 	}
 }
+
+// 使用者回報 20261201-122217：使用者「3」點 AI-1 的 B3，AI-1、AI-3 的 finesse position 都是 B1，AI-3 照「看得到的
+// finesse position 優先」當成 AI-1 的 Self-Finesse；t42 AI-1 棄掉那張 B1，AI-3 要改成自己被 finesse、t44 盲打出 B1。
+func TestL2FinesseCardDiscardedReplan(t *testing.T) {
+	codes := "h11 p4 h13 h2G h15 h22 p4 h05 h3K h0K d2 h02 p1 p4 d2 p4 h2Y d1 h1W p1 d4 p1 h32 p3 d4 h3W p4 p4 d3 h2W p3 d4 h35 d1 h0R p2 h2G p1 p1 d4 h13 d1 h1K"
+	g, bots := replayCodesVariant(t, 4, game.BlackSix, 1796098937038164000, 13, codes)
+	a := bots[3].Act(g.View(3))
+	if c := g.Hands[3][a.Slot].Card; a.Type != game.ActPlay || c.Color != game.Blue || c.Rank != 1 {
+		t.Fatalf("AI-3 該盲打出 B1，卻 %v（%s）", a, bots[3].Why())
+	}
+}

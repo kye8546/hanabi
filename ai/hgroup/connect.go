@@ -794,7 +794,7 @@ func (s *state) checkDeps(e game.Event, played int) {
 
 		// 我自己推論出的連接
 		var plan []dep
-		stale, selfLayerFail := false, false
+		stale, selfLayerFail, finDiscarded := false, false, false
 		for _, d := range rec.plan {
 			// 別人打出了我計畫要某人打的牌面（例如我以為自己被提示的黃牌是 y2，卻是別人盲打出 y2）：計畫要重算
 			if e.Type == game.EvPlay && e.Player != d.player && identOfCard(e.Card) == d.id {
@@ -806,6 +806,9 @@ func (s *state) checkDeps(e game.Event, played int) {
 				s.resetNote(d.card)
 				if d.player == rec.target && d.finesse && d.layers > 0 && e.Player == d.player && played != d.card {
 					selfLayerFail = true
+				}
+				if d.finesse && e.Type == game.EvDiscard && played == d.card {
+					finDiscarded = true
 				}
 			case depGone:
 				s.release(rec, d)
@@ -838,6 +841,11 @@ func (s *state) checkDeps(e game.Event, played int) {
 			}
 		}
 		rec.stale = rec.stale || stale // 煙火更新後（afterPlay）才重算
+		// 我計畫要盲打的牌被持有者棄掉了（他不是被 finesse 的人）：牌離手後（afterPlay）照現在的手牌重找連接，多半落在
+		// 我自己的 finesse position（使用者回報 20261201-122217：使用者「3」點 AI-1 的 B3，AI-1 的 finesse position 是 B1、
+		// AI-3 的也是 B1，AI-3 照「看得到的 finesse position 優先」當成 AI-1 的 Self-Finesse；t42 AI-1 棄掉那張 B1，
+		// AI-3 的計畫只剩 prompt AI-2 的 B2，t44 不盲打而棄牌）
+		rec.stale = rec.stale || finDiscarded && !selfLayerFail
 		if selfLayerFail && !stale {
 			// 接收者輪到了卻沒盲打我以為的 Layered Self-Finesse：不是他，照原本的找法重算（多半是我自己的 finesse position）
 			rec.noSelfLayer = true
