@@ -995,3 +995,13 @@ func TestDoomsLaterChopFinessed(t *testing.T) {
 		t.Fatalf("AI-3 該給 AI-2「3」，卻 %v（%s）", a, bots[3].Why())
 	}
 }
+
+// 使用者回報 20261201-170216 t2：AI-2 被「1」點到的是 R1，chop 上是 R2。「2」也點到 Y2，但 chop 上的 2 也可能是 2 Save，
+// AI-2 打出 R1 後仍分不出是 R2 還是被救下的別的 2，不會打；紅色才讓他接著打出 R2。
+func TestChopTwoNotPlayClueWhenSaveRemains(t *testing.T) {
+	g, bots := replayCodesVariant(t, 4, game.BlackSix, 1796115736011996000, 13, "h21")
+	a := bots[1].Act(g.View(1))
+	if a.Type != game.ActHint || a.Target != 2 || a.Hint.Kind != game.HintColor || a.Hint.Color != game.Red {
+		t.Fatalf("AI-1 該給 AI-2 紅色，卻 %v（%s）", a, bots[1].Why())
+	}
+}

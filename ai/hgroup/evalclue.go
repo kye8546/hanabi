@@ -762,6 +762,23 @@ func (s *state) selfPromptTimely(R int, cands []cand) bool {
 	return true
 }
 
+// awaitsPublic：x 中間缺的牌（照 after 的煙火）都在接收者 R 以外的人手上、大家都知道是那張——它們打出後 x 就能打，
+// x 的解讀不會讓他卡住（例如最後一輪 G4 已被點出、要打，chop 上的「5」可能是 G5 也沒關係）。
+func (s *state) awaitsPublic(x ident, R int, after [game.NumColors]game.Rank) bool {
+	for r := after[x.color()] + 1; r < x.rank(); r++ {
+		m := identOf(x.color(), r)
+		if !slices.ContainsFunc(s.hands, func(h []int) bool {
+			return slices.ContainsFunc(h, func(id int) bool {
+				u, ok := s.publicPoss(id).single()
+				return s.holder(id) != R && s.notes[id].clued && ok && u == m
+			})
+		}) {
+			return false
+		}
+	}
+	return true
+}
+
 // resolvesToPlay：照實際的連接進行後，接收者的每種剩餘解讀都會變成可打（不需要更多提示）。
 func (s *state) resolvesToPlay(R int, cands []cand, plan []dep, t ident) bool {
 	after := s.stacks
@@ -773,9 +790,17 @@ func (s *state) resolvesToPlay(R int, cands []cand, plan []dep, t ident) bool {
 	proves := func(d dep) bool { return !mayBeSave || d.finesse }
 	alive := map[ident]bool{}
 	resolves := map[ident]bool{}
+	stuck := false
 	for _, c := range cands {
 		if c.id.rank() <= after[c.id.color()] {
 			continue // 連接牌打出後就變垃圾，接收者會排除
+		}
+		if c.save && c.id != t && c.id.rank() != after[c.id.color()]+1 && !s.awaitsPublic(c.id, R, after) {
+			// 救別張（連接牌打出後仍不能打）的解讀，打出連接牌也排除不了：他分不出是 t 還是被救下的那張，不會打。
+			// 同一個牌面另有「接在自己已提示牌後面」的 play 解讀也一樣——那張已提示牌打出後揭曉不是它，只剩 save 解讀
+			// （使用者回報 20261201-170216 t2：「2」點 AI-2 chop 上的 R2 與 Y2，他被「1」點到的 R1 也可能是 Y1 / G1…，
+			// 以前算成「R1 打出後就打 R2」的 play clue 而勝過紅色；AI-2 實際分不出是 R2 還是 2 Save，AI-3 只好再給紅色）
+			stuck = true
 		}
 		ok := true
 		for _, d := range c.deps {
@@ -799,6 +824,9 @@ func (s *state) resolvesToPlay(R int, cands []cand, plan []dep, t ident) bool {
 		if ok && !c.save {
 			resolves[c.id] = true
 		}
+	}
+	if stuck {
+		return false
 	}
 	for id := range alive {
 		if !resolves[id] {
