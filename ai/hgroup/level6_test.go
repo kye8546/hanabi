@@ -358,3 +358,15 @@ func TestL6RetouchKnownCardNotValuable(t *testing.T) {
 		t.Fatalf("AI-1 不該用「3」再點 AI-3 確定的 W3（%s）", bots[1].Why())
 	}
 }
+
+// 使用者回報 20261201-163826 t20：AI-1 被白色點到的是 W4（大家記成「W4 或 W5」），AI-3 用白色點 AI-2 被「5」救下的 W5。
+// AI-2 從提示就知道自己的是 W5，AI-1 看得到它、早知道自己的是 W4——這個 Tempo Clue 只讓 W5 多打出，是 TCCM。
+func TestL6TCCMOtherKnowsViaFocus(t *testing.T) {
+	g, bots := replayCodesVariant(t, 4, game.BlackSix, 1796114306505040000, 13, "h31 h2W p4 p1 h12 h0K h0W p4 p3 h25 h0B p3 p3 p1 h1W p2 p3 p3 d3 h2W")
+	for p := range 4 {
+		bots[p].Observe(g.View(p))
+		if n, _ := bots[p].s.note(26); !n.cm {
+			t.Errorf("P%d 沒把 AI-2 chop 上的 #26 記成 Chop Move", p)
+		}
+	}
+}

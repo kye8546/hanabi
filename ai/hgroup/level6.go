@@ -107,6 +107,27 @@ func (s *state) publicElsewhere(m ident, except int) bool {
 	return false
 }
 
+// publicElsewhereIf：照「焦點 focus 是 t」這個讀法，別人（看得到焦點的人）手上有已提示的牌大家都知道確定是 m——它的 publicPoss
+// 只多出 t：持有者看得到焦點就是 t，依 Good Touch 排除。使用者回報 20261201-163826 t20：AI-1 的白牌是「W4 或 W5」，
+// AI-3 用白色點 AI-2 被「5」救下的 W5，AI-2 從提示就知道自己的是 W5、AI-1 看得到它所以早知道自己的是 W4——
+// 這個 Tempo Clue 只讓 W5 多打出，是 TCCM（以前因為 W4 不是大家都知道的而算成有價值）。
+func (s *state) publicElsewhereIf(m ident, focus int, t ident) bool {
+	R := s.holder(focus)
+	for pl, h := range s.hands {
+		if pl == R {
+			continue
+		}
+		for _, id := range h {
+			if id != focus && s.notes[id].clued {
+				if u, ok := (s.publicPoss(id) &^ setOf(t)).single(); ok && u == m {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 // tempoFocus：只點到已被提示的牌（Tempo Clue）時的焦點是最左邊那張。Level 6 Focus Shifting：它已經知道能打、
 // 而點到的牌中還有不知道能打的，焦點移到最左邊那張不知道能打的牌（全都知道能打就是 Burn Clue，仍是最左邊）。
 // cards 是點到的舊牌。例如紅色點到 r1（被 play clue 的焦點）與另一張紅牌，再次紅色時焦點是後者。
@@ -186,7 +207,7 @@ func (s *state) tempoTarget(it *interp) (idSet, bool) {
 		}
 		t := c.id
 		for r := s.stacks[t.color()] + 1; r < t.rank(); r++ {
-			if !s.publicElsewhere(identOf(t.color(), r), it.focus) {
+			if !s.publicElsewhere(identOf(t.color(), r), it.focus) && !s.publicElsewhereIf(identOf(t.color(), r), it.focus, t) {
 				return 0, false
 			}
 		}
