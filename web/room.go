@@ -91,6 +91,7 @@ type command struct {
 	Color  int    `json:"color"`
 	Rank   int    `json:"rank"`
 	On     bool   `json:"on"` // takeover：開始 / 停止讓 AI 接手
+	Turn   int    `json:"turn"` // peek：正在檢視紀錄時，偷看第 turn 回合行動之前的手牌（0 = 現在）
 }
 
 type reply struct {
@@ -524,6 +525,22 @@ func (r *room) history(seat, turn int) ([]byte, error) {
 	acts, notes, over := r.acts, r.hnotes, r.over
 	multi, seats, names := r.multi(), r.seatsJSON(), r.names
 	r.mu.Unlock()
+	g, err := r.replayTo(acts, turn)
+	if err != nil {
+		return nil, err
+	}
+	v := g.View(seat)
+	if over {
+		revealOwn(&v, g)
+	}
+	s := buildSnapshot(v, r.level, r.seed, notes)
+	// 座位、名字等照目前的狀態
+	s.Phase, s.Seat, s.Host, s.Multi, s.Seats, s.Names, s.Seed = "history", seat, seat == 0, multi, seats, names, ""
+	return json.Marshal(s)
+}
+
+// replayTo 用同一個種子重播 acts，回傳第 turn 回合行動之前的局面。
+func (r *room) replayTo(acts []game.Action, turn int) (*game.Game, error) {
 	if turn < 1 || turn > len(acts)+1 {
 		return nil, fmt.Errorf("沒有第 %d 回合", turn)
 	}
@@ -537,14 +554,7 @@ func (r *room) history(seat, turn int) ([]byte, error) {
 			return nil, err
 		}
 	}
-	v := g.View(seat)
-	if over {
-		revealOwn(&v, g)
-	}
-	s := buildSnapshot(v, r.level, r.seed, notes)
-	// 座位、名字等照目前的狀態
-	s.Phase, s.Seat, s.Host, s.Multi, s.Seats, s.Names, s.Seed = "history", seat, seat == 0, multi, seats, names, ""
-	return json.Marshal(s)
+	return g, nil
 }
 
 // paced 是 AI 的座位：輪到他時先把目前的畫面推給真人，每一手至少間隔 aiDelay，讓人看得出發生了什麼。
@@ -675,8 +685,21 @@ func (h *webHuman) handle(c command, v game.PlayerView) (a game.Action, rep repl
 		if multi {
 			return a, reply{Error: "多人局不能偷看"}, false
 		}
-		h.r.log.Note(g.Turn, fmt.Sprintf("t%d 偷看了自己的手牌", g.Turn))
-		for _, hc := range g.Hands[h.seat] {
+		// 正在檢視紀錄時偷看的是那一回合之前的手牌（使用者要求）；重播之前的行動，不動現在的局面
+		at := g
+		note := fmt.Sprintf("t%d 偷看了自己的手牌", g.Turn)
+		if c.Turn > 0 && c.Turn < g.Turn {
+			h.r.mu.Lock()
+			acts := h.r.acts
+			h.r.mu.Unlock()
+			var err error
+			if at, err = h.r.replayTo(acts, c.Turn); err != nil {
+				return a, reply{Error: err.Error()}, false
+			}
+			note = fmt.Sprintf("t%d 偷看了自己第 %d 回合之前的手牌", g.Turn, c.Turn)
+		}
+		h.r.log.Note(g.Turn, note)
+		for _, hc := range at.Hands[h.seat] {
 			rep.Peek = append(rep.Peek, toCard(hc.Card, true))
 		}
 		rep.OK = true

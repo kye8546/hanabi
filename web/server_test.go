@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"hanabi/game"
 )
 
 // TestPlayThrough 從網頁 API 開一局，每一手都用 AI 代打（中間試一次回溯），確認能打完、紀錄可以下載。
@@ -55,7 +57,7 @@ func TestPlayThrough(t *testing.T) {
 		close(states)
 	}()
 
-	undone := false
+	undone, peeked := false, false
 	acted := -1 // 上線等也會推畫面，同一回合可能收到好幾次
 	deadline := time.After(60 * time.Second)
 	var final snapshot
@@ -79,6 +81,23 @@ func TestPlayThrough(t *testing.T) {
 		}
 		acted = s.Turn
 		var rep reply
+		if s.Turn > 6 && !peeked {
+			// 檢視紀錄時偷看：看到的是第 1 回合之前（開局）的手牌，不是現在的
+			peeked = true
+			post("/api/act"+q, `{"cmd":"peek","turn":1}`, &rep)
+			start, err := game.NewVariant(3, game.RainbowSix, 7)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if rep.Error != "" || len(rep.Peek) != len(start.Hands[0]) {
+				t.Fatalf("偷看第 1 回合的手牌：%+v", rep)
+			}
+			for i, hc := range start.Hands[0] {
+				if rep.Peek[i].ID != hc.Card.ID {
+					t.Errorf("偷看第 1 回合的手牌：slot %d 是 #%d，應該是 #%d", i, rep.Peek[i].ID, hc.Card.ID)
+				}
+			}
+		}
 		if s.Turn > 10 && !undone {
 			undone = true
 			post("/api/act"+q, `{"cmd":"undo"}`, &rep)

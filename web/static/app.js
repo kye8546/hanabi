@@ -472,7 +472,7 @@ async function act(cmd) {
   }
   if (out.error) { toast(out.error, 'error'); return out; }
   if (out.peek) {
-    dialog(`<h2>你的手牌（偷看）</h2><div class="peek">${out.peek.map((c, i) =>
+    dialog(`<h2>${cmd.turn ? `你第 ${cmd.turn} 回合之前的手牌` : '你的手牌'}（偷看）</h2><div class="peek">${out.peek.map((c, i) =>
       `<div class="slot"><div class="pos">${i + 1}</div>${faceCard(c).outerHTML}</div>`).join('')}</div>
       <p class="muted">紀錄會註明你在這一回合偷看過。</p>`);
   }
@@ -1003,7 +1003,8 @@ function showResult(s) {
 for (const b of document.querySelectorAll('[data-cmd]')) {
   b.addEventListener('click', () => {
     if (b.dataset.cmd === 'undo' && !confirm('回到你上一次行動之前？')) return;
-    act({ cmd: b.dataset.cmd });
+    // 檢視紀錄時偷看的是那一回合之前的手牌
+    act(b.dataset.cmd === 'peek' && S.hist ? { cmd: 'peek', turn: S.hist.turn } : { cmd: b.dataset.cmd });
   });
 }
 
