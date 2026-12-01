@@ -604,6 +604,16 @@ func (s *state) stepDep(rec *clueRec, d dep, e game.Event, played int, wait bool
 		if n := s.notes[d.card]; n.finessed && !s.holderKnowsPlayable(d.card) {
 			return d, depPending
 		}
+		if s.knows(lvHiddenFinesse) && e.Type == game.EvPlay && e.Player == d.player && played >= 0 {
+			// Level 5 Hidden Finesse：他打出的是本來就知道能打、提示資訊上可能就是這張的已提示牌——從他的角度，那張就是
+			// 已經有人會打的連接（alreadyGotten），他先打出它、發現不是才知道被 finesse，下一手才盲打，不算讓出
+			// （使用者回報 20261201-100900：t5 使用者藍色點 AI-3 chop 上的 B2、要 finesse AI-1 的 B1，AI-1 先打出被「1」點到的 Y1、
+			// t10 才盲打 B1；AI-2 以為他讓出了 finesse，把自己的 finesse position 當成 B1，被藍色點到的 B3 讀成 B1，
+			// t15 還用「3」點了 AI-3 的另一張 B3）
+			if p := s.notes[played]; p.clued && p.poss.has(d.id) && (p.willPlay || s.holderKnowsPlayable(played)) {
+				return d, depPending
+			}
+		}
 		if slices.Contains(rec.layered, d.player) && len(rec.cands) > 0 && !slices.ContainsFunc(rec.cands, func(c cand) bool {
 			return !slices.ContainsFunc(c.deps, func(o dep) bool { return o.player == d.player && o.finesse })
 		}) {

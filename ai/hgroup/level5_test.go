@@ -677,3 +677,20 @@ func TestL5LayerIsNotBrokenForReceiver(t *testing.T) {
 		t.Fatalf("AI-2 不該提示 AI-3 的 layer（%s）", bots[2].Why())
 	}
 }
+
+// TestL5HiddenFinesseKnownPlayable：被 finesse 的人手上有本來就知道能打、可能就是那張的已提示牌（例如「1」點到的 Y1，
+// 要 finesse 的是 B1）——他會先打出它、發現不是才盲打 finesse position，旁觀者不能把他先打 Y1 當成讓出了 finesse
+// （使用者回報 20261201-100900：t5 藍色點 AI-3 chop 上的 B2，AI-1 先打出 Y1，AI-2 以為 B1 在自己手上）。
+func TestL5HiddenFinesseKnownPlayable(t *testing.T) {
+	g, bots := replayCodes(t, 4, 1796090940244099000, 13, "h11 p3 h3W p4 h3B p2")
+	bots[2].Observe(g.View(2))
+	s := bots[2].s
+	if n, _ := s.note(16); !n.finessed || n.poss != setOf(identOf(game.Blue, 1)) {
+		t.Fatalf("AI-1 的 finesse position 應該記成被 finesse 的 B1：%+v", n)
+	}
+	for _, id := range s.hands[2] {
+		if n, _ := s.note(id); n.finessed {
+			t.Errorf("AI-2 自己的 #%d 不該被記成被 finesse", id)
+		}
+	}
+}
