@@ -973,3 +973,14 @@ func TestNoteRefutedByCardCountFallsBackToClue(t *testing.T) {
 		t.Fatalf("AI-3 應打出 slot 4 的 W3，卻 %+v（%s）", a, bots[3].s.why)
 	}
 }
+
+// 使用者回報 20261201-124441 t26：提示剩 1 個，AI-1 的黑色會讓 AI-2 打出 K2（AI-2 的 K2 早被 Order Chop Move 保下），
+// AI-2 不會棄牌換回提示，AI-3 救不了使用者 chop 上的 K5——AI-1 要先救 K5。
+func TestDoomsLaterChopTargetPlays(t *testing.T) {
+	codes := "h11 p3 h3Y p4 h3B p3 h0K h1R p2 p4 h3R p2 h12 p2 h05 p2 d4 p3 h14 p1 d3 p4 h0G p1 d3"
+	g, bots := replayCodesVariant(t, 4, game.BlackSix, 1796100281017838000, 13, codes)
+	a := bots[1].Act(g.View(1))
+	if a.Type != game.ActHint || a.Target != 0 {
+		t.Fatalf("AI-1 該提示使用者救 K5，卻 %v（%s）", a, bots[1].Why())
+	}
+}

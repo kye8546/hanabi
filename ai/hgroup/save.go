@@ -371,13 +371,21 @@ func (s *state) doomsLaterChop(ev clueEval, hints int) (int, bool) {
 		}
 		regen := false
 		for j := 1; j < k-1; j++ {
-			if !s.willPlay((s.me + j) % s.n) {
+			// 這個提示讓中間那位輪到時就打牌，他那一手不會棄牌換回提示（使用者回報 20261201-124441 t26：AI-1 用最後一個
+			// 提示讓 AI-2 打出 K2，AI-3 拿不到提示，使用者 chop 上的 K5 輪到他之前沒人能救；以前以為 AI-2 沒牌可打、會棄牌）
+			if q := (s.me + j) % s.n; !s.willPlay(q) && !(ev.target == q && ev.targetPlays) {
 				regen = true // 他可能棄牌換回提示，讓後面的人去救
 			}
 		}
-		if !regen {
-			return p, true
+		if regen {
+			continue
 		}
+		// 他前一位不打牌就會棄牌換回提示：輪到他時有一個提示，他有好的提示可給（play clue 或救別人的 chop）就不會棄 chop
+		if q := (s.me + k - 1) % s.n; !s.willPlay(q) && !(ev.target == q && ev.targetPlays) &&
+			s.nextHasRealClue(p, 1, append(slices.Clone(ev.touched), ev.cm...)) {
+			continue
+		}
+		return p, true
 	}
 	return 0, false
 }
