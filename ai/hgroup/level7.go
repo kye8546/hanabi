@@ -403,8 +403,30 @@ func (s *state) generationWorthy() bool {
 	// 正等我這張）時他也不會棄 chop（使用者回報 20261027-180616 t17：AI-1 有使用者 R3 等著的 R2，卻棄牌換提示）。
 	// P3 有沒有明顯的提示可給，照我打出之後的煙火看：下一位棄牌換來的提示到 P3 手上時，我那張已經打出了（使用者回報
 	// 20261125-142541 t22：AI-1 打出 G1 後使用者的 G2 就能打，AI-3 有綠色可給、不會棄 chop 上的 Y3，AI-1 卻棄牌換提示）
-	return !s.playRefillsClue() && s.screamWorthy(P3) && !s.playLetsNextPlay(P3) &&
+	// 我打出後下一位接著打出的牌（例如等我這張的 finesse）讓 P3 有牌可打時也一樣（使用者回報 20261201-172037 t50：
+	// 使用者白色點 AI-3 的 W5，AI-1 的 W3 是 prompt、AI-2 的 W4 是 finesse；AI-1 棄牌換提示，AI-2 等不到 W3 也打不出 W4，
+	// AI-3 接著棄掉 chop 上的 K4。AI-1 打出 W3 的話，AI-2 盲打 W4、AI-3 打 W5 回收提示，不會棄 chop）
+	lets := s.playLetsNextPlay(P3) || s.afterMyPlay(func() bool { return s.afterPlayOf(N, func() bool { return s.willPlay(P3) }) })
+	return !s.playRefillsClue() && s.screamWorthy(P3) && !lets &&
 		(s.willPlay(N) || !s.obviousClue(P3) && !s.afterMyPlay(func() bool { return s.obviousClue(P3) }))
+}
+
+// afterPlayOf：假設 p 打出他下一手會打的牌（大家都知道他知道的：被拿到、筆記確定、現在就能打）之後的煙火，回傳 f 的結果；
+// 他沒有這種牌時回傳 false。
+func (s *state) afterPlayOf(p int, f func() bool) bool {
+	for _, id := range s.hands[p] {
+		n := s.notes[id]
+		if !s.gotten(id) || n.bad {
+			continue
+		}
+		if t, ok := n.poss.single(); ok && s.playableNow(t) {
+			old := s.stacks[t.color()]
+			s.stacks[t.color()] = t.rank()
+			defer func() { s.stacks[t.color()] = old }()
+			return f()
+		}
+	}
+	return false
 }
 
 // obviousClue：p 有明顯的 play clue 可給——我看得到的其他玩家（不含 p 與我）有沒被提示、現在就能打、別處沒被拿到，

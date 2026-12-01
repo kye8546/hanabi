@@ -300,3 +300,13 @@ func TestL7ScreamWithPresumedPlay(t *testing.T) {
 		t.Fatalf("AI-3 chop 上的 Y5 該被 Chop Move")
 	}
 }
+
+// 使用者回報 20261201-172037 t50：使用者白色點 AI-3 的 W5，AI-1 的 W3 是 prompt、AI-2 的 W4 是 finesse，提示 0 個，
+// AI-3 chop 上是 K4。AI-1 打出 W3 後 AI-2 盲打 W4、AI-3 打 W5，不會棄 chop，不必 Generation Discard。
+func TestL7NoGenerationWhenChainReachesP3(t *testing.T) {
+	g, bots := replayCodesVariant(t, 4, game.BlackSix, 1796116837562058000, 13, "h1G h01 p1 h24 p1 p4 h11 h2G p2 p2 p1 h1B h3B p3 p4 h1W h35 p2 d4 p4 h25 p4 d3 h13 d4 p1 d3 h1B h3R p3 p1 p2 d4 p4 h0K p2 p2 h0Y p4 h2Y p1 p1 p2 d2 h35 d4 h1W d1 h3W")
+	a := bots[1].Act(g.View(1))
+	if c := g.Hands[1][a.Slot].Card; a.Type != game.ActPlay || c.Color != game.White || c.Rank != 3 {
+		t.Fatalf("AI-1 該打出 W3，卻 %v（%s）", a, bots[1].Why())
+	}
+}
