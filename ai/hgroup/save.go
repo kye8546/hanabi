@@ -264,6 +264,13 @@ func (s *state) urgentSave(evs []clueEval, hints int, trust bool) (game.Action, 
 	if a, ok := laterFirst(ev); ok {
 		return a, laterWhy, true
 	}
+	// 救他會用掉最後一個提示、讓後面某位一樣重要的 chop 沒人能救，而我有確定能打的牌、他手上這個提示又有好的提示可給
+	// （救那位的 chop 或 play clue）：先打牌、把提示留給他——他會去給提示，不會棄 chop，之後還有人能救他的
+	// （使用者回報 20261202-100149 t30：AI-1 用最後一個提示救 AI-2 chop 上的 K4，AI-3 chop 上的 K5 就沒人能救；
+	// 打出 B4 的話 AI-2 會用「5」救 K5，之後使用者還能救 K4）
+	if _, ok := s.doomsLaterChop(ev, hints); ok && s.bestPlay() >= 0 && s.nextHasRealClue(next, hints, nil) {
+		return game.Action{}, "", false
+	}
 	// 救了之後他的新 chop 是更重要的牌（例如 5），而他仍然沒牌可打：救這張只會讓他改棄那張，不救，讓他棄比較不重要的 chop。
 	// 我本來就要給提示時（沒有確定能打的牌），改成保護那張更重要的牌（不動到 chop，例如 5 Stall）——否則之後的 save clue
 	// 那一步會去救 chop。我有牌可打就先打：這個保護免不了他棄 chop，那張要等他棄掉 chop 後才到 chop 上，

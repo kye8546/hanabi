@@ -1005,3 +1005,14 @@ func TestChopTwoNotPlayClueWhenSaveRemains(t *testing.T) {
 		t.Fatalf("AI-1 該給 AI-2 紅色，卻 %v（%s）", a, bots[1].Why())
 	}
 }
+
+// 使用者回報 20261202-100149 t30：提示只剩 1 個，AI-2 chop 上是 K4、AI-3 chop 上是 K5。AI-1 用最後一個提示救 K4，
+// AI-2 只能棄牌，AI-3 拿到提示也沒有好提示可給，棄掉 K5。AI-1 該先打出確定的 B4，讓 AI-2 用那個提示救 K5。
+func TestUrgentSaveLeavesClueForLaterChop(t *testing.T) {
+	codes := "h31 h3W h1G p4 h2B p4 p4 p3 h3Y p1 h03 p1 h1K p1 h32 p4 p2 p1 d4 h15 d4 h3G d4 p3 h1B d1 h3R p3 d3"
+	g, bots := replayCodesVariant(t, 4, game.BlackSix, 1796176909061185000, 13, codes)
+	a := bots[1].Act(g.View(1))
+	if a.Type != game.ActPlay || a.Slot != 1 {
+		t.Fatalf("AI-1 該打出 B4（位置 2），卻 %v（%s）", a, bots[1].Why())
+	}
+}
