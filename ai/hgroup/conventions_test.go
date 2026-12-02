@@ -1016,3 +1016,12 @@ func TestUrgentSaveLeavesClueForLaterChop(t *testing.T) {
 		t.Fatalf("AI-1 該打出 B4（位置 2），卻 %v（%s）", a, bots[1].Why())
 	}
 }
+
+// 使用者回報 20261202-170836 t39：AI-1 剛棄掉 W4，最後一張在 AI-3 的 chop 上；AI-3 被黑色點過的兩張是 K4、K5（分不出來）。
+// 「4」同時救下 W4、讓 K4 確定能打，勝過只救 W4 的白色。
+func TestSaveClueFillsInPlayableClued(t *testing.T) {
+	g, bots := replayCodesVariant(t, 4, game.BlackSix, 1796202516900094000, 13, "h3K h21 p1 p1 h1B h0R p4 p1 p3 p3 p4 h1Y p1 p1 h03 h0W p4 h25 d4 h0W p4 d4 h3Y p2 d3 d4 h12 h2G d3 p4 h3K p1 p4 d4 p2 h04 p3 d4")
+	if a := bots[2].Act(g.View(2)); a != game.HintRankTo(3, 4) {
+		t.Fatalf("AI-2 該用「4」救 W4 並補 K4，卻 %+v（%s）", a, bots[2].Why())
+	}
+}

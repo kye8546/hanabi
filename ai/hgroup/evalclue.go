@@ -359,6 +359,19 @@ func (s *state) evalClue(R int, h game.Hint, dist int) (clueEval, bool) {
 	default:
 		return ev, true
 	}
+	// 一起點到的已提示牌因此確定現在就能打（補資訊）：多打出一張，和非焦點新牌的 knownExtraPlays 一樣算
+	// （Tempo Clue 的已算在 tempoExtra）。使用者回報 20261202-170836 t39：AI-3 chop 上的 W4 剛變成最後一張，
+	// 被黑色點過的兩張是 K4、K5（分不出來），「4」同時救下 W4、讓 K4 確定能打，AI-2 以前只看救 W4、選了白色。
+	if !it.tempo && (ev.kind == kindPlay || ev.kind == kindSave) {
+		for _, y := range touched {
+			if y == it.focus || !s.notes[y].clued || s.publicKnown(y) || slices.ContainsFunc(plan, func(d dep) bool { return d.card == y }) {
+				continue
+			}
+			if p := s.publicPoss(y) & it.explicit[y]; p != 0 && !slices.ContainsFunc(p.list(), func(i ident) bool { return !s.playableNow(i) }) {
+				ev.score += scoreExtraPlay
+			}
+		}
+	}
 	// 能選的話優先用顏色提示；但救 5 用數字 5（5 Save）：顏色只在提示滿 8（8 Clue Save）等情況救得到它，接收者只知道是
 	// 「有用的某色牌」（可能以為是能打的 1），不如「5」清楚（使用者回報 20261120-163141 t16：提示滿 8，AI-3 用黃色救 AI-1
 	// chop 上的 Y5，只因為顏色多 2 分）
