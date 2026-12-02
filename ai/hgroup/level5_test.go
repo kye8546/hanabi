@@ -694,3 +694,13 @@ func TestL5HiddenFinesseKnownPlayable(t *testing.T) {
 		}
 	}
 }
+
+// 使用者回報 20261202-151018（Black，4 人局）：t1 使用者用黃色點 AI-1 的 Y2，AI-2 的 finesse position 是 B1、後面是 Y1
+// （Layered Finesse 的可能），AI-3 的 finesse position 是 Y1。t3 AI-2 沒盲打（他看得到 AI-3 的 Y1）；從他的角度
+// 只可能是 AI-3，AI-3 該盲打。以前 Ambiguous Finesse 只認「他的 finesse position 正好是那張」，layer 不算，AI-3 改給提示
+func TestL5PassOnLayeredMeansMe(t *testing.T) {
+	g, bots := replayCodesVariant(t, 4, game.BlackSix, 1796195418345417000, 13, "h1Y d4 h11")
+	if a := bots[3].Act(g.View(3)); a != game.Play(0) {
+		t.Fatalf("AI-3 該盲打 finesse position 的 Y1，卻 %+v（%s）", a, bots[3].Why())
+	}
+}

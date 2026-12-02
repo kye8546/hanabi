@@ -122,7 +122,9 @@ func (s *state) retryFinesse(rec *clueRec, e game.Event, played int, before, kep
 
 // onFinessePos：解讀 t 要 p 盲打的牌，我看得到確實就是 t 需要的那張、是他在提示當下的 finesse position（沒有 layer）。
 // Level 5 The Ambiguous Finesse 的前提是「兩人的 finesse position 都是那張」：他明明有卻不打，才表示他看到我也有；
-// 他的 finesse position 不是那張（例如我以為的 layer、或我記的 finesse position 和他不同）時，他不打另有原因。
+// 我記的 finesse position 和他不同時，他不打另有原因。他的 finesse position 是能打的別張、後面藏著那張（Layered Finesse
+// 的可能）也算：他看不到自己的牌，沒看到別人有那張就會盲打（使用者回報 20261202-151018 t4：AI-2 的 finesse position 是 B1、
+// 後面是 Y1，AI-3 的是 Y1；AI-2 沒盲打，AI-3 以前不認為是自己）。
 func (s *state) onFinessePos(rec *clueRec, cs []cand, p int, t ident) bool {
 	for _, c := range cs {
 		if c.id != t {
@@ -130,7 +132,10 @@ func (s *state) onFinessePos(rec *clueRec, cs []cand, p int, t ident) bool {
 		}
 		for _, d := range c.deps {
 			if d.player == p && d.finesse {
-				if x, ok := s.see(s.me, d.card); ok && x == d.id && d.layers == 0 && rec.fpAt != nil && d.card == rec.fpAt[p] {
+				if rec.fpAt == nil || d.card != rec.fpAt[p] {
+					continue
+				}
+				if x, ok := s.see(s.me, d.card); ok && x == d.id && d.layers == 0 || ok && d.layers > 0 {
 					return true
 				}
 			}
