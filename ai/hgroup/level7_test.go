@@ -197,13 +197,17 @@ func TestL7NoGenerationDiscardWhenMyPlayUnlocksP3(t *testing.T) {
 
 func TestScreamWithPlayableRevealedBySarcasticDiscard(t *testing.T) {
 	// 使用者回報 20261116-101342 t36：提示 0 個，使用者 chop 上是 critical 的 K2。t34 AI-1 Sarcastic Discard 了 G4，
-	// 大家都知道 AI-3 被綠色點到的牌是 G4（能打）；AI-3 該 Scream Discard，以前只看提示本身「G4 或 G5」而照常打出 G4
+	// 大家都知道 AI-3 被綠色點到的牌是 G4（能打）；以前只看提示本身「G4 或 G5」，AI-3 棄 chop 不會被讀成 Scream。
+	// 後來（20261202-124557 t44 的修正）AI-3 看得出使用者知道自己被「4」點到的是重複的 B4（K4 在 AI-2 手上、AI-2 的 B4 已被提示），
+	// 他會棄那張、不會棄 K2，AI-3 不必 Scream，直接打出 G4；這裡另外檢查 AI-3 棄 chop 時大家照 Scream 讀
 	codes := "h31 h0G h15 p4 p4 d4 h1W p2 h2W p1 p1 d4 d4 h0W d4 h2G p4 h3G p4 p4 h2Y d3 p1 h1Y h24 p2 p1 h1R d4 p1 h0W h14 p1 d1 h04"
 	g, bots := replayCodesVariant(t, 4, game.BlackSix, 1794795222378592000, 11, codes)
+	if a := bots[3].Act(g.View(3)); a != game.Play(2) {
+		t.Fatalf("AI-3 該打出 G4（位置 3），卻做了 %+v（%s）", a, bots[3].Why())
+	}
 	k2 := g.Hands[0][2].Card.ID
-	a := step(t, g, bots)
-	if a.Type != game.ActDiscard {
-		t.Fatalf("AI-3 該 Scream Discard，卻做了 %+v（%s）", a, bots[3].Why())
+	if _, err := g.Apply(game.Discard(3)); err != nil {
+		t.Fatal(err)
 	}
 	// 使用者被叫到，這一手不棄牌、給提示；他行動後 K2 被 Chop Move
 	if a := step(t, g, bots); a.Type != game.ActHint {

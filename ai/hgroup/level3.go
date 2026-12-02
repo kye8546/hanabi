@@ -465,6 +465,11 @@ func (s *state) holderView(y int, mine [numIdents]int) idSet {
 		}
 		if gt != 0 {
 			p = gt
+		} else if e := s.notes[y].explicit &^ s.useful(); e != 0 {
+			// 有用的可能全被別人手上已提示的牌佔走：他知道自己這張是垃圾，照提示本身剩下沒用的牌面（同 deduce 的重推）。
+			// 使用者回報 20261202-124557 t44：「3」點到 AI-2 的 Y3（垃圾）與 G3，大家記成「B3 或 K3」，AI-2 看得到 AI-3
+			// 被「3」點到的 B3、K3；以前退回共同筆記，AI-3 以為他會把它當能打的 K3 而用黃色修
+			p = e
 		}
 	}
 	return p

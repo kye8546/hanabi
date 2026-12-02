@@ -570,3 +570,14 @@ func TestNoFixForDuplicatesVouchedByGiver(t *testing.T) {
 		t.Errorf("AI-2 不必修使用者重複的 G1（%s）", bots[2].Why())
 	}
 }
+
+// 使用者回報 20261202-124557 t44：「3」點到 AI-2 的 Y3（垃圾）與 G3，G3 打出後大家記成「B3 或 K3」；AI-2 看得到 AI-3 被「3」點到的
+// B3、K3，依 Good Touch 知道自己這張是垃圾，不用修。AI-3 以前以為他會把它當 K3 打出，用黃色 Fix Clue。
+func TestFixNotNeededWhenGoodTouchLeavesTrash(t *testing.T) {
+	codes := "h11 p3 h01 h02 p3 p2 h0R h1R h3R p1 h0W h0Y p4 p1 p1 d4 p2 p4 h12 p3 p3 h33 d4 p4 h1Y p2 d4 h1K d3 h2W p1 d2 h21 p4 p4 d2 p4 h0W p3 d2 p4 h23 p4"
+	g, bots := replayCodesVariant(t, 4, game.BlackSix, 1796186757920576000, 13, codes)
+	a := bots[3].Act(g.View(3))
+	if a.Type == game.ActHint && a.Target == 2 {
+		t.Fatalf("AI-3 不該修 AI-2 的 Y3，卻 %v（%s）", a, bots[3].Why())
+	}
+}
