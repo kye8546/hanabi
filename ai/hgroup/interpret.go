@@ -225,7 +225,10 @@ func (s *state) interpret(giver, R int, h game.Hint, touched []int) interp {
 	// prompt 別的已提示牌也不行，只留直接能打（Tempo Clue Stall）與 prompt 這次一起點到的牌（補資訊讓兩張都能打）
 	// （使用者回報 20261030-140936 t15：提示滿 8，「3」補上 AI-1 黃牌的資訊，AI-1 以為是 prompt 另一張黃牌當 Y2 而打錯 Y4）
 	connectsDep := func(d dep) bool { return d.finesse || !slices.Contains(touched, d.card) }
+	ex0 := s.clueEx
+	s.clueEx = it.explicit
 	fillIn := it.tempo && (s.screamed(giver) || s.knows(lvStall) && s.stallSeverity(giver) >= 2 && s.stallValid(giver))
+	s.clueEx = ex0
 	if fillIn {
 		connects := func(c cand) bool { return slices.ContainsFunc(c.deps, connectsDep) }
 		it.cands = slices.DeleteFunc(it.cands, connects)

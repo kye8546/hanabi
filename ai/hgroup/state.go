@@ -200,6 +200,8 @@ type sim struct {
 
 	// ddaHolderView：模擬最後那張的持有者怎麼讀（他看不到自己的牌，以為 Double Discard Situation 成立，ddaRec.holder）
 	ddaHolderView bool
+	// clueEx：正在解讀的提示讓接收者每張手牌剩下的 explicit 資訊（還沒寫進筆記；ddaMine 用來把這次提示的負向資訊算進去）
+	clueEx map[int]idSet
 }
 
 // saveSim 存下目前的假設情境，回傳還原它的函式。

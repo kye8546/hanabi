@@ -284,3 +284,14 @@ func TestL9AnxiousSaveNoOtherClue(t *testing.T) {
 		t.Fatalf("AI-3 該棄牌換提示，實際 %+v（%s）", a, bots[3].Why())
 	}
 }
+
+// 使用者回報 20261202-162110 t25：AI-3 棄掉 W3，最後一張在 AI-1 手上（被「3」點到），使用者用綠色點 AI-1 的 G2、
+// 要 Reverse Finesse AI-3 的 G1；沒點到的「3」因此確定是 W3，AI-1 知道使用者看得到它、不是 Double Discard Situation，
+// 綠色是 play clue，不能直接提示 AI-3 的 G1（Stomping）。
+func TestDDANotWhenLastCopyKnownInMyHand(t *testing.T) {
+	g, bots := replayCodesVariant(t, 4, game.BlackSix, 1796199670635419000, 13, "h1K h21 p4 h12 h2W p4 p1 h13 h2Y p3 p1 h12 h3Y p4 p4 p2 h15 d1 p4 d4 h24 d1 p2 d4 h1G")
+	a := bots[1].Act(g.View(1))
+	if a.Type == game.ActHint && a.Target == 3 {
+		t.Fatalf("AI-1 不該提示 AI-3（G1 是 Reverse Finesse），卻 %+v（%s）", a, bots[1].Why())
+	}
+}

@@ -48,6 +48,28 @@ func (s *state) detectDDA(p int, id ident, sarcastic bool) *ddaRec {
 	return &ddaRec{target: q, id: id, holder: -1}
 }
 
+// ddaMine：最後那張在我手上，我現在推得出確定是哪張——我知道 target 看得到它，他不是 Double Discard Situation
+// （detectDDA 不看我的牌：棄牌當下我也許還分不出來，之後的提示資訊才讓我確定，所以每次判斷時重看；
+// 解讀提示時連這次提示的負向資訊一起算，sim.clueEx）。
+// 使用者回報 20261202-162110 t25：AI-3 棄掉 W3，最後一張是 AI-1 被「3」點到的牌，使用者用綠色點 AI-1 的 G2
+// （要 Reverse Finesse AI-3 的 G1），沒點到的那張「3」因此確定是 W3；AI-1 以前仍把使用者當成 Double Discard
+// Situation、讀成 Fill-In Clue，t26 直接提示 AI-3 的 G1。
+func (s *state) ddaMine() bool {
+	if s.dda.target == s.me {
+		return false
+	}
+	for _, c := range s.hands[s.me] {
+		p := s.myPoss(c)
+		if ex, ok := s.clueEx[c]; ok && p&ex != 0 {
+			p &= ex
+		}
+		if x, ok := p.single(); ok && x == s.dda.id {
+			return true
+		}
+	}
+	return false
+}
+
 // myDDA：我這一手處在 Double Discard Situation——依我自己的推論，chop 上的牌可能就是那張最後一張
 // （我看得到它在別人手上就不是）。這時不棄 chop，改給提示（拖延提示也可以）。
 func (s *state) myDDA() bool {
@@ -70,7 +92,7 @@ func (s *state) stallSeverity(giver int) int {
 		return 4
 	case s.chop(giver) < 0:
 		return 3
-	case s.screamed(giver) || s.dda != nil && s.dda.target == giver && (s.dda.holder < 0 || s.ddaHolderView) && !s.loaded(giver):
+	case s.screamed(giver) || s.dda != nil && s.dda.target == giver && (s.dda.holder < 0 && !s.ddaMine() || s.ddaHolderView) && !s.loaded(giver):
 		return 2
 	case !s.midGame:
 		return 1
