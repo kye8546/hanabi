@@ -142,18 +142,23 @@ func (s *state) presumedPlay(id int, P map[int]idSet) (ident, bool) {
 			return 0, false
 		}
 	}
+	R := s.holder(id)
+	var rivals []int // 別的已提示牌也可能是 t：焦點可能是 prompt 它、接在它後面的牌
 	for o, q := range P {
 		if o != id && q.has(t) {
-			return 0, false
+			if !presumedRivals || s.holder(o) == R {
+				return 0, false
+			}
+			rivals = append(rivals, o)
 		}
 	}
-	R := s.holder(id)
 	for i := len(s.recs) - 1; i >= 0; i-- {
 		rec := s.recs[i]
 		if rec.focus != id {
 			continue
 		}
-		if rec.target != R || rec.chop || rec.anySave || rec.bluff || !slices.Contains(rec.fresh, id) || s.blindAt > rec.seq {
+		if rec.target != R || rec.chop && (!presumedChop || s.chopMaySave(rec.hint, p&^setOf(t))) || rec.anySave || rec.bluff ||
+			!slices.Contains(rec.fresh, id) || s.blindAt > rec.seq {
 			return 0, false
 		}
 		for q := range s.n {
@@ -161,9 +166,41 @@ func (s *state) presumedPlay(id int, P map[int]idSet) (ident, bool) {
 				return 0, false
 			}
 		}
+		if len(rivals) > 0 {
+			// 可能被 prompt 的牌都不在接收者手上：接收者看得到它們，其他人看得到焦點，每個人都分得出焦點是不是 t——
+			// 看得到焦點的照實際牌面，接收者照那幾張是不是 t（使用者回報 20261202-100149 t26：綠色點 AI-3 chop 上的 G3，
+			// 使用者被「3」點到的 K3 在提示資訊上也可能是 G3，大家其實都知道 AI-3 的是 G3，AI-1 的棄牌該是 Scream Discard）
+			if s.me != R {
+				return t, identOfCard(s.cards[id]) == t
+			}
+			if slices.ContainsFunc(rivals, func(o int) bool { return identOfCard(s.cards[o]) == t }) {
+				return 0, false
+			}
+		}
 		return t, true
 	}
 	return 0, false
+}
+
+// presumedChop / presumedRivals：presumedPlay 的兩個放寬（chop 上沒有 save 讀法的提示、可能被 prompt 的牌在別人手上）。
+var presumedChop, presumedRivals = true, true
+
+// chopMaySave：點到 chop 的提示 h，焦點是 us 裡的某個牌面時可能是 save clue（saveCands 的規則，條件不確定的都當成可能）。
+func (s *state) chopMaySave(h game.Hint, us idSet) bool {
+	for _, u := range us.list() {
+		switch {
+		case s.trash(u):
+		case u.color() == game.Black && h.Kind == game.HintColor && (u.rank() == 2 || u.rank() == game.MaxRank):
+			return true
+		case u.color() == game.Black && h.Kind == game.HintRank && (u.rank() == 3 || u.rank() == 4):
+			return true
+		case h.Kind == game.HintRank && (h.Rank == 5 || h.Rank == 2):
+			return true
+		case s.critical(u) && u.rank() != game.MaxRank:
+			return true
+		}
+	}
+	return false
 }
 
 // publicPlayable：p 手上（不含 except）有大家都知道能打的已提示牌。

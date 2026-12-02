@@ -310,3 +310,22 @@ func TestL7NoGenerationWhenChainReachesP3(t *testing.T) {
 		t.Fatalf("AI-1 該打出 W3，卻 %v（%s）", a, bots[1].Why())
 	}
 }
+
+// 使用者回報 20261202-100149 t26：AI-3 chop 上是 critical 的 R4，被綠色點在 chop 上的 G3 大家都知道能打（綠色在 chop 上沒有
+// save 讀法；使用者被「3」點到的 K3 提示資訊上也可能是 G3，但 AI-3 看得到它、其他人看得到 G3），AI-3 有事可做，
+// 提示 0 個時 AI-1 棄 chop 是 Scream Discard，不是 Generation Discard：AI-2 不提示 AI-3，他 chop 上的 K4 被 Chop Move。
+func TestL7ScreamWhenP3ChopClueKnownPlayable(t *testing.T) {
+	codes := "h31 h3W h1G p4 h2B p4 p4 p3 h3Y p1 h03 p1 h1K p1 h32 p4 p2 p1 d4 h15 d4 h3G d4 p3 h1B d1"
+	g, bots := replayCodesVariant(t, 4, game.BlackSix, 1796176909061185000, 13, codes)
+	a := bots[2].Act(g.View(2))
+	if a.Type != game.ActHint || a.Target == 3 {
+		t.Fatalf("AI-2 被 Scream 叫到，該給提示、不提示 AI-3，卻 %v（%s）", a, bots[2].Why())
+	}
+	g, bots = replayCodesVariant(t, 4, game.BlackSix, 1796176909061185000, 13, codes+" h14")
+	for p := 1; p < 4; p++ {
+		bots[p].Observe(g.View(p))
+		if !bots[p].s.notes[14].cm {
+			t.Errorf("P%d 沒把 AI-2 chop 上的 K4 記成被 Chop Move", p)
+		}
+	}
+}
