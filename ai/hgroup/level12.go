@@ -18,12 +18,15 @@ type earlyEndRec struct {
 }
 
 // focusInverted：Level 12 Focus Inversion。點到 chop 和其他新牌的提示，照提示本身的資訊（含之前的負向資訊）chop 不可能是
-// 不用盲打就能打的牌（直接或 prompt）、也不是 save clue 時，焦點改成最左邊的新牌（原文：「the clue is meant to be a Play Clue
+// 不用盲打就能打的牌（直接或 prompt）時，焦點改成最左邊的新牌（原文：「the clue is meant to be a Play Clue
 // on the leftmost card instead of the chop card」；Bob 的 chop 有「不是 1」的負向資訊，藍色點到 slot 1 與 chop → slot 1 是 b1）。
 // chop 要靠 finesse 才接得上的解讀不擋：原文說數字提示的 Self-Finesse 優先於 Focus Inversion「is a specific case where Occam's
 // Razor does not apply」，其他情況照 Occam's Razor，要盲打的解讀輸給不用盲打的。這也是必要的——給提示者與接收者之間的人
 // 看不到自己的牌，排除不了 chop 是「finesse 我」的解讀，以前只擋掉接收者的 Self-Finesse 時，他們常照它盲打而打錯
 // （3000 局 3–5 人局閃電多一倍）。所以最左邊那張也要有不用盲打的解讀才反轉。
+// chop 可能是 save clue 不擋（原文只看 chop 能不能打；反轉後 chop 照樣被點到、保住了。使用者回報 20261203-094255 t45：
+// 紅色點到 AI-3 slot 1 的 R2 與 chop 上的 R4，chop 不可能是 R2，但 R3 棄過一張、chop 可能是要救的 R3，以前因此不反轉，
+// AI-1 以為要 finesse 自己的 R2、R3 而盲打錯）。
 // 數字提示要接收者 Self-Finesse 的解讀照樣優先（原文：「Self-Finesses with color are nonsensical」，數字的很常見）。
 // 只看提示本身的資訊（explicit），不看接收者私下推出的筆記：原文 Assuming Asymmetric Information——不預設別人有不對稱的資訊。
 func (s *state) focusInverted(giver, R int, h game.Hint, it *interp, fresh []int) bool {
@@ -47,9 +50,6 @@ func (s *state) focusInverted(giver, R int, h game.Hint, it *interp, fresh []int
 		if !blind(c) || h.Kind == game.HintRank && selfFin(c) {
 			return false
 		}
-	}
-	if len(s.saveCands(R, giver, R, it, h, base)) > 0 {
-		return false
 	}
 	left := fresh[0]
 	return slices.ContainsFunc(s.playCands(R, giver, R, left, it.explicit[left]), func(c cand) bool { return !blind(c) })

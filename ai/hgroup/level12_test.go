@@ -196,3 +196,13 @@ func TestL12FocusInversionBystandersAgreeWithReceiver(t *testing.T) {
 		t.Fatal("布置錯誤：找不到 t13 P2 給 P4 的提示")
 	}
 }
+
+// 使用者回報 20261203-094255 t45：紅色點到 AI-3 slot 1 的 R2 與 chop 上的 R4，chop 有「不是 2」的負向資訊、不可能是能打的 R2。
+// R3 棄過一張，chop 也可能是要救的 R3，以前因此不反轉，AI-1 以為要 finesse 自己的 R2、R3 而盲打錯。
+// 原文只看 chop 能不能打：照 Focus Inversion，焦點是 slot 1 的 R2，沒人要盲打。
+func TestL12FocusInversionDespiteSaveReading(t *testing.T) {
+	g, bots := replayCodesVariant(t, 4, game.BlackSix, 1796262175511995000, 13, "h31 h0G h02 p2 p1 h0Y h3R p1 p3 h2G p1 p2 p3 h0Y h14 d4 p4 p3 h02 p2 d2 h3K d4 h15 p3 p4 h0K h21 d2 h2B p3 d2 p4 d4 p3 d2 d3 d4 h14 d2 h32 p1 h1W p1 h3R")
+	if a := bots[1].Act(g.View(1)); a.Type == game.ActPlay {
+		t.Fatalf("AI-1 不該盲打（Focus Inversion：焦點是 AI-3 的 R2），卻 %+v（%s）", a, bots[1].Why())
+	}
+}
