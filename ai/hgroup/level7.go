@@ -158,7 +158,7 @@ func (s *state) presumedPlay(id int, P map[int]idSet) (ident, bool) {
 			continue
 		}
 		if rec.target != R || rec.chop && (!presumedChop || s.chopMaySave(rec.hint, p&^setOf(t))) || rec.anySave || rec.bluff ||
-			!slices.Contains(rec.fresh, id) || s.blindAt > rec.seq {
+			!slices.Contains(rec.fresh, id) || s.relatedBlind(rec.seq, t) {
 			return 0, false
 		}
 		for q := range s.n {
@@ -180,6 +180,25 @@ func (s *state) presumedPlay(id int, P map[int]idSet) (ident, bool) {
 		return t, true
 	}
 	return 0, false
+}
+
+// blindRec：一次盲打（打出或打錯沒被提示的牌）。
+type blindRec struct {
+	seq, player int
+	id          ident
+}
+
+// relatedBlind：事件 seq 之後有人盲打出可能和焦點 t 有關的牌——同色（或彩虹）的牌可能就是 t、焦點接在它後面；
+// 別色的牌可能是 Layered Finesse 的 layer，他還沒再輪到（沒機會接著盲打出 t）時也算。
+// 別色、他之後又輪過的盲打和這個提示無關（使用者回報 20261203-101848 t17：t11 綠色點使用者的 G2，t12 AI-3 為別的提示
+// 盲打出 R2，以前因此不算大家都知道 G2 能打，把使用者當成 Double Discard Situation，他的「2」被讀成拖延、沒人接 Reverse Finesse）。
+func (s *state) relatedBlind(seq int, t ident) bool {
+	for _, b := range s.blinds {
+		if b.seq > seq && (b.id.color() == t.color() || b.id.color() == game.Rainbow || s.acted[b.player] <= b.seq) {
+			return true
+		}
+	}
+	return false
 }
 
 // presumedChop / presumedRivals：presumedPlay 的兩個放寬（chop 上沒有 save 讀法的提示、可能被 prompt 的牌在別人手上）。

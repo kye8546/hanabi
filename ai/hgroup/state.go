@@ -151,8 +151,8 @@ type state struct {
 	earlyEnd *earlyEndRec
 	// acted[p]：p 最近一次行動（不含抽牌）的事件序號（Level 11：他從某個提示之後還沒輪過，盲打可能是在回應那個提示）
 	acted [game.MaxPlayers]int
-	// blindAt：最近一次有人打出（或打錯）沒被提示的牌（盲打）的事件序號（Level 7 presumedPlay：提示之後沒人盲打過）
-	blindAt int
+	// blinds：有人打出（或打錯）沒被提示的牌（盲打）的紀錄（Level 7 presumedPlay：提示之後沒人盲打過可能相關的牌）
+	blinds []blindRec
 }
 
 // sim 是推論時暫時套用的假設情境：解讀一次提示（實際發生或模擬）、替舊提示重新找連接牌、
@@ -438,7 +438,7 @@ func (s *state) apply(e game.Event) {
 		s.hints--
 	case game.EvPlay, game.EvMisplay, game.EvDiscard:
 		if n, ok := s.note(e.Card.ID); e.Type != game.EvDiscard && (!ok || !n.clued) {
-			s.blindAt = s.seq
+			s.blinds = append(s.blinds, blindRec{seq: s.seq, player: e.Player, id: identOfCard(e.Card)})
 		}
 		// Level 7：照他棄牌前（大家看到的）手牌判斷是不是 Scream / Shout Discard
 		var scream *screamRec

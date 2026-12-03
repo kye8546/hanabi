@@ -295,3 +295,13 @@ func TestDDANotWhenLastCopyKnownInMyHand(t *testing.T) {
 		t.Fatalf("AI-1 不該提示 AI-3（G1 是 Reverse Finesse），卻 %+v（%s）", a, bots[1].Why())
 	}
 }
+
+// 使用者回報 20261203-101848 t17：t11 綠色點使用者的 G2，t12 AI-3 為別的提示盲打出 R2；t16 AI-3 棄掉 W4，使用者的 chop
+// 可能是最後一張 W4，但他手上有大家都知道能打的 G2（別色的盲打、AI-3 之後又輪過，和綠色無關），不是 Double Discard Situation。
+// 他重新點 AI-1 兩張 2 的「2」是 Tempo Clue，要 Reverse Finesse AI-3 的 Y1，t20 AI-3 該盲打。
+func TestDDANotWhenGiverHasPresumedPlayable(t *testing.T) {
+	g, bots := replayCodesVariant(t, 4, game.BlackSix, 1796264328834786000, 13, "h1B h01 h1R h2B p2 p4 p2 h12 p3 h25 h0G p1 h2R p3 p2 d4 h12 d2 h15")
+	if a := bots[3].Act(g.View(3)); a != game.Play(0) {
+		t.Fatalf("AI-3 該盲打 finesse position 的 Y1，卻 %+v（%s）", a, bots[3].Why())
+	}
+}
