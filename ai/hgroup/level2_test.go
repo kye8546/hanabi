@@ -800,3 +800,12 @@ func TestL2FinesseCardDiscardedReplan(t *testing.T) {
 		t.Fatalf("AI-3 該盲打出 B1，卻 %v（%s）", a, bots[3].Why())
 	}
 }
+
+func TestL2DeferPromptForReceiverSelfFinesse(t *testing.T) {
+	// 使用者回報 20261203-155146 t10：使用者「4」點 AI-2 的 W4，AI-1 被白色點過的是 W3，W2 在 AI-2（接收者）的 finesse position。
+	// AI-1 看得到 AI-2 的 finesse position 是 W2，要先等他一回合（Prompts > Finesses 是第一人稱），以前照 prompt 當 W2 打出而打錯
+	g, bots := replayCodesVariant(t, 4, game.BlackSix, 1796284306445242000, 13, "h11 p2 h1W h2G h31 p1 p4 p1 h24")
+	if a := step(t, g, bots); a == game.Play(3) || g.Strikes != 0 {
+		t.Errorf("AI-1 應先等 AI-2 盲打 W2，卻做了 %+v（%s）", a, bots[1].Why())
+	}
+}

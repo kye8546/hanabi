@@ -1071,7 +1071,8 @@ func (s *state) mayDeferPrompt(rec *clueRec, d dep) bool {
 	}
 	pos := func(p int) int { return (p - rec.giver + s.n) % s.n }
 	for q := range s.n {
-		if q == d.player || q == rec.target || q == rec.giver || pos(q) <= pos(d.player) {
+		// 他提示之後已經行動過：d.player 只等他一回合（deferMyPrompt 的 promptWait），之後就不再等
+		if q == d.player || q == rec.giver || pos(q) <= pos(d.player) || s.acted[q] > rec.seq {
 			continue
 		}
 		fp := s.finesseSlot(q, nil)

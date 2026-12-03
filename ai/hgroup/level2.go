@@ -322,7 +322,7 @@ func (s *state) deferMyPrompt(giver, R, focus int, t ident, plan []dep, free fre
 	// 實際是 finesse 他的 Y3、prompt 我當 Y4），等他行動後照新的煙火重算即可（使用者回報 20261112-100206 t23）
 	pos := func(p int) int { return (p - giver + s.n) % s.n }
 	for q := range s.n {
-		if q == s.me || q == R || q == giver || pos(q) <= pos(s.me) {
+		if q == s.me || q == giver || pos(q) <= pos(s.me) {
 			continue
 		}
 		if fp := s.finesseSlot(q, nil); fp >= 0 {
