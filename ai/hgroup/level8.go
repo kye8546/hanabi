@@ -650,7 +650,19 @@ func (s *state) stepPositional(t *turn) (game.Action, string, bool) {
 			later++
 		}
 	}
-	if later >= pr.plays-pr.done || !slices.ContainsFunc(s.myPoss(c).list(), s.playableNow) {
+	// 我手上一定有的牌面（例如已確定的 B5，只剩那一張）不會是這張沒被提示的牌：只有它能打時，我這張不可能能打
+	// （使用者回報 20261203-122801 t66：最後一輪，使用者棄 slot 1 做 Positional Discard，AI-1 新抽的 slot 1 筆記還留著
+	// 自己 slot 4 那張確定的 B5，以為可能能打而盲打出 G1，沒打 B5）
+	// （certainMine 只算已被拿到的牌，這張沒被拿到時那些牌面都在別張上）
+	poss := s.myPoss(c)
+	if !s.gotten(c) {
+		for i, k := range s.certainMine() {
+			if k > 0 {
+				poss &^= 1 << ident(i)
+			}
+		}
+	}
+	if later >= pr.plays-pr.done || !slices.ContainsFunc(poss.list(), s.playableNow) {
 		return game.Action{}, "", false
 	}
 	why := "回應 Positional Discard：盲打同一個位置的牌"

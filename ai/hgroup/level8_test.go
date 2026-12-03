@@ -338,3 +338,14 @@ func TestEndgameTempoClueIsPlayClue(t *testing.T) {
 		t.Errorf("AI-1 應該用綠色提示使用者的 G5，卻做了 %+v（%s）", a, bots[1].Why())
 	}
 }
+
+func TestL8PositionalNotMeWhenOnlyMyKnownCardPlayable(t *testing.T) {
+	// 使用者回報 20261203-122801 t66：最後一輪，使用者棄 slot 1 做 Positional Discard（該棄的是已知垃圾的 Y2）。
+	// AI-1 slot 1 是新抽的 G1，可能的牌面只有垃圾，和它自己 slot 4 已確定的 B5（只有一張）。以前沒扣掉 B5，
+	// 以為可能能打而盲打出 G1，沒打 B5
+	codes := "h1W h01 h1R h0R p1 p3 h1Y h0Y p2 p2 h0W h15 p3 p4 d4 d4 p4 p4 h3W d4 p3 h3B h14 p2 p4 p4 d4 h21 d4 h05 p3 d3 h3K d3 p1 h02 p3 d3 h1W p3 d2 p4 h3R h0G p2 d3 h02 p3 p2 h3Y d4 p3 p4 h2G p4 p4 p4 h25 h15 d3 h1B p1 d3 h2K d1"
+	g, bots := replayCodesVariant(t, 4, game.BlackSix, 1796272081923982000, 13, codes)
+	if a := step(t, g, bots); a != game.Play(3) || g.Strikes != 0 {
+		t.Errorf("AI-1 應打出 slot 4 的 B5，卻做了 %+v（%s）", a, bots[1].Why())
+	}
+}
