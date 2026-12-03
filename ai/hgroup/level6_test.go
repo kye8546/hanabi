@@ -370,3 +370,18 @@ func TestL6TCCMOtherKnowsViaFocus(t *testing.T) {
 		}
 	}
 }
+
+func TestL6TCCMDelayedBehindClued(t *testing.T) {
+	// 使用者回報 20261203-114250 t10：t8 AI-3 藍色點 AI-2 的 B2，t9 你藍色點 AI-3 的 B3（焦點）、B4，B3 等 AI-2 的 B2；
+	// AI-1 用「4」只補上 B4 的資訊：B3 本來就會打出、不擋 B4 的 prompt，只讓 B4 一張多打出 → Tempo Clue Chop Move，
+	// AI-3 的 chop（slot 4 的 G2）被 Chop Move。以前把 B3 當成擋住 prompt 的牌而算成有價值的 Tempo Clue
+	codes := "h1W h0B h12 p1 p3 p1 h05 h2B h3B h34"
+	g, bots := replayCodesVariant(t, 4, game.BlackSix, 1796269370236400000, 13, codes)
+	chop := g.Hands[3][3].Card.ID
+	for p, b := range bots {
+		b.Observe(g.View(p))
+		if !b.s.notes[chop].cm {
+			t.Errorf("P%d 沒把 AI-3 的 chop（G2）記成 Chop Moved", p)
+		}
+	}
+}

@@ -314,7 +314,7 @@ func (s *state) resolvesViaOwn(R, focus int) bool {
 // 需要連接牌的解讀就算是 t 也不算（使用者回報 20261110-094805 t15：紅色點使用者的 R2、R3，slot 1 還留著「R3，finesse 某人的 R2」，
 // AI-2 再用「3」點 slot 2，以前因此算成有價值、不 Chop Move）；直接解讀可能是 t 時照樣擋住——真的有人 prompt t 會落在它身上
 // （例如綠色焦點可能是 G1 或彩虹的 M3，「1」再點另一張綠牌是有價值的）。
-// 只靠 prompt 的解讀（delayed play clue）也算本來就會打：使用者回報 20261124-114454 t10：你 slot 1 的「3」大家都記成 W3、
+// 只靠 prompt 的解讀（delayed play clue；接在別處已被拿到、大家都知道是那張的牌後面、不需要連接牌的也是）也算本來就會打：使用者回報 20261124-114454 t10：你 slot 1 的「3」大家都記成 W3、
 // 等 prompt AI-3 的 W2，AI-1 用藍色點 slot 2 的 B3，以前因為 slot 1 的提示資訊容許 B3 而算成有價值，沒 Chop Move。
 func (s *state) playsAnyway(id int, t ident) bool {
 	for i := len(s.recs) - 1; i >= 0; i-- {
@@ -331,8 +331,18 @@ func (s *state) playsAnyway(id int, t ident) bool {
 				continue
 			}
 			// 只靠 prompt 的 delayed play clue（被 prompt 的是大家都知道的已提示牌）也一樣：那些牌打出後它就會被打出
-			if c.id == t || len(c.deps) == 0 && !s.playableNow(c.id) {
+			if c.id == t {
 				return false
+			}
+			// 不需要連接牌、還不能打的直接解讀：接在別人已被拿到的牌後面的 delayed play clue，中間缺的牌都已在別處、
+			// 大家都知道是那張時也一樣本來就會打（使用者回報 20261203-114250 t10：你藍色點 AI-3 的 B3、B4，B3 等 AI-2 被藍色
+			// 點到的 B2；AI-1 用「4」點 B4，以前因為 B3 那張的提示資訊容許 B4、又還不能打而算成有價值，AI-3 沒 Chop Move）
+			if len(c.deps) == 0 && !s.playableNow(c.id) {
+				for r := s.stacks[c.id.color()] + 1; r < c.id.rank(); r++ {
+					if !s.publicElsewhere(identOf(c.id.color(), r), id) {
+						return false
+					}
+				}
 			}
 			direct++
 		}
