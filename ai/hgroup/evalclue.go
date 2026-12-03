@@ -249,7 +249,10 @@ func (s *state) evalClue(R int, h game.Hint, dist int) (clueEval, bool) {
 			v := s.holderView(it.focus, s.certainMine())
 			return v != 0 && !slices.ContainsFunc(v.list(), func(i ident) bool { return !s.playableNow(i) })
 		}
-		if !(knowsPlay && !anyway && (s.publicChop(R, nil) < 0 || s.endGame() && !heKnows())) {
+		// 鎖手的人也一樣：他看得到的牌已經讓他確定焦點能打時，這個提示沒讓他多打牌（使用者回報 20261203-143841 t47：
+		// AI-3 鎖手，被「5」點到的兩張共同筆記是「Y5、W5 或 K5」，K5 在 AI-1 手上、AI-3 看得到，他早知道兩張都能打，
+		// AI-2 卻用最後一個提示以白色點 W5）
+		if !(knowsPlay && !anyway && !heKnows() && (s.publicChop(R, nil) < 0 || s.endGame())) {
 			ev.kind = kindTempo
 			ev.knowsPlay = knowsPlay
 			ev.score = -dist

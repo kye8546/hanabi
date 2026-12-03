@@ -385,3 +385,13 @@ func TestL6TCCMDelayedBehindClued(t *testing.T) {
 		}
 	}
 }
+
+func TestLockedTempoHolderAlreadyKnows(t *testing.T) {
+	// 使用者回報 20261203-143841 t47：AI-3 鎖手（W5、Y5、G4、G5），被「5」點到的兩張共同筆記是「Y5、W5 或 K5」，
+	// K5 在 AI-1 手上、AI-3 看得到，他早知道兩張 5 都能打。以前 AI-2 把白色點 W5 算成讓鎖手的人多打一張的 play clue
+	codes := "h11 p4 h01 h22 p1 p4 h3K p3 p3 h3G p1 p4 h2Y h02 p3 h1B p1 p3 p3 d3 p3 h3R d4 h0B d3 h2W p1 p2 p4 h0R p4 p1 d4 h22 p2 d2 p4 h0W p4 h1Y p1 d3 p1 d2 h35 p2"
+	g, bots := replayCodesVariant(t, 4, game.BlackSix, 1796279921858553000, 13, codes)
+	if a := step(t, g, bots); bots[2].Why() == "play clue" {
+		t.Errorf("AI-3 早知道兩張 5 都能打，提示不是 play clue：%+v（%s）", a, bots[2].Why())
+	}
+}
