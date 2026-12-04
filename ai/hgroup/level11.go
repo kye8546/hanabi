@@ -217,7 +217,7 @@ func (s *state) bluffTargets(rec *clueRec, ex idSet, played int, x ident) (idSet
 // 就是 Bluff——焦點記成那些牌，為這個提示寫下的其他連接（例如以為是 Layered Finesse、要他繼續盲打，或旁觀者以為要
 // finesse 自己）全部作廢。Self-Bluff 只能用數字提示（顏色的 Self Color Bluff 是更高等級的技巧）。
 func (s *state) detectBluff(e game.Event, rec *clueRec) bool {
-	if !s.knows(lvBluff) || rec == nil || !s.bluffSeat(rec.giver, e.Player) || s.holder(rec.focus) != rec.target ||
+	if !s.knows(lvBluff) || rec == nil || rec.push || !s.bluffSeat(rec.giver, e.Player) || s.holder(rec.focus) != rec.target ||
 		e.Player == rec.target && rec.hint.Kind != game.HintRank {
 		return false
 	}

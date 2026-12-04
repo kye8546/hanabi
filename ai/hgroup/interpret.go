@@ -111,10 +111,13 @@ func (s *state) interpret(giver, R int, h game.Hint, touched []int) interp {
 		}
 	}
 
-	it.anySave = s.anySaveStall(giver, R, touched, &it)
+	push := it.cmKind == cmPush // Level 14 Trash Push：焦點是被推出來的那張（沒被點到），只當 play clue
+	if !push {
+		it.anySave = s.anySaveStall(giver, R, touched, &it)
+	}
 	// Level 12 The Stale 1's Clue：照順序會先打的那張 1 是壞的（已知垃圾），焦點是下一張
 	pendingTouched := touched
-	if bad, next, ok := s.stale1s(giver, R, h, &it, fresh); ok {
+	if bad, next, ok := s.stale1s(giver, R, h, &it, fresh); ok && !push {
 		it.trashNew, it.staleBad = append(it.trashNew, bad), []int{bad}
 		it.focus, it.chopFocus = next, false
 		pendingTouched = slices.DeleteFunc(slices.Clone(touched), func(id int) bool { return id == bad })
@@ -163,9 +166,9 @@ func (s *state) interpret(giver, R int, h game.Hint, touched []int) interp {
 	}
 
 	base := s.overlay[it.focus]
-	maySave := it.chopFocus || it.anySave || it.cmKind == cmFive || it.endStall || s.fiveStall(giver, h) && (len(it.newCards) > 0 || s.mustStall(giver))
+	maySave := !push && (it.chopFocus || it.anySave || it.cmKind == cmFive || it.endStall || s.fiveStall(giver, h) && (len(it.newCards) > 0 || s.mustStall(giver)))
 	// Level 12 Focus Inversion：chop 依提示資訊不可能是 play / save clue 的焦點，焦點改成最左邊的新牌（一般的 play clue）
-	if s.focusInverted(giver, R, h, &it, fresh) {
+	if !push && s.focusInverted(giver, R, h, &it, fresh) {
 		it.focus, it.chopFocus, maySave = fresh[0], false, false
 		base = s.overlay[it.focus]
 	}
@@ -186,7 +189,10 @@ func (s *state) interpret(giver, R int, h game.Hint, touched []int) interp {
 	if slices.ContainsFunc(it.cands, func(c cand) bool { return !gone(c) }) {
 		it.cands = slices.DeleteFunc(it.cands, gone)
 	}
-	if len(it.cands) == 0 {
+	if push {
+		// Trash Push Prompt / Finesse 不能反過來：接收者輪到之前就要接上，連接牌只能是給提示者與接收者之間的人的
+		it.cands = slices.DeleteFunc(it.cands, func(c cand) bool { return !s.pushDeps(giver, R, c.id, c.deps) })
+	} else if len(it.cands) == 0 {
 		it.cands = s.distributionCands(giver, R, &it)
 		it.distribution = len(it.cands) > 0
 	}
@@ -258,6 +264,9 @@ func (s *state) interpret(giver, R int, h game.Hint, touched []int) interp {
 		s.ownMaybe = false
 		it.plan, it.planOK = s.connect(s.me, giver, R, it.focus, t)
 		it.ownMaybe = s.ownMaybe
+		if push && !s.pushDeps(giver, R, t, it.plan) {
+			it.plan, it.planOK = nil, false
+		}
 		if fillIn && (!it.planOK || slices.ContainsFunc(it.plan, connectsDep)) {
 			// Fill-In Clue 不是 play clue：看得到焦點的人也不照實際牌面 prompt / finesse 別人的牌，沒有人要行動
 			// （使用者回報 20261102-114621 t25：使用者在 Double Discard Situation 用綠色補 AI-2 的 G5、G2，
@@ -505,6 +514,12 @@ func (s *state) onClue(e game.Event) {
 		u |= 1 << c.id
 	}
 	fn := s.notes[it.focus]
+	if it.cmKind == cmPush && len(it.cands) > 0 {
+		// Level 14 Trash Push：被推出來的牌接收者要盲打（視同被 finesse）
+		rec.push = true
+		s.got(it.focus, e.Player)
+		fn.finessed, fn.finRec = true, rec
+	}
 	fn.willPlay = len(it.cands) > 0 && !slices.ContainsFunc(it.cands, func(c cand) bool { return c.save })
 	fn.dist = it.distribution
 	if it.hasTruth && !u.has(it.truth) {

@@ -12,14 +12,15 @@ const (
 	cmTrash = 1 + iota // The Trash Chop Move
 	cmFive             // The 5's Chop Move
 	cmTempo            // Level 6 The Tempo Clue Chop Move（焦點照常打出，另外 Chop Move chop）
+	cmPush             // Level 14 The Trash Push：只點到 chop 上的垃圾，新的 chop 被「推」出來打（it.focus 是那張沒被點到的牌）
 )
 
 // cmNames 是各種 Chop Move 的名稱（寫進對局紀錄的理由）。
-var cmNames = map[int]string{cmTrash: "Trash Chop Move", cmFive: "5's Chop Move", cmTempo: "Tempo Clue Chop Move"}
+var cmNames = map[int]string{cmTrash: "Trash Chop Move", cmFive: "5's Chop Move", cmTempo: "Tempo Clue Chop Move", cmPush: "Trash Push"}
 
 // findChopMove（Level 4）：從接收者 R 的角度，這個提示是否是 Chop Move。fresh 是沒被 Chop Move 的新牌。
 //   - The Trash Chop Move：點到的牌全是 R 推得出的垃圾（已打出、打不出去，或別處已被拿到 / 張數已用完）。
-//     最右邊那張新牌右邊、沒被提示的牌全部 Chop Move（垃圾就在 chop 上時沒有牌可 Chop Move，不算；那是 Level 14 的 Trash Push）。
+//     最右邊那張新牌右邊、沒被提示的牌全部 Chop Move（垃圾就在 chop 上時沒有牌可 Chop Move，不算；Level 14 起是 Trash Push）。
 //   - The 5's Chop Move：不是拖延的情況下（5 Stall 優先），數字 5 點到的最右邊那張新的 5 正好在 chop 左邊一張：
 //     Chop Move chop 上那一張（只有一張）。點到 chop 的是 5 Save；離 chop 兩張以上的 5 仍是 play clue。
 //
@@ -59,6 +60,14 @@ func (s *state) findChopMove(giver, R int, h game.Hint, touched, fresh []int, it
 			it.cmKind, it.cm, it.focus = cmTrash, nil, last
 		case len(cm) > 0:
 			it.cmKind, it.cm, it.focus = cmTrash, cm, last
+		case s.knows(lvTrashPush) && !s.stallClue(giver):
+			// Level 14 The Trash Push：垃圾就在 chop 上（沒有牌可 Chop Move）——新的 chop 被推出來，要立刻打出。
+			// 拖延的情況（Stall Table 嚴重度 2 以上：提示滿 8、鎖手、Double Discard Situation）這只是拖延提示，不推
+			// （以前就是常見的拖延提示；照推的讀法，2 人局閃電多一倍）
+			if p := s.publicChop(R, touched); p >= 0 {
+				it.cmKind, it.focus, it.chopFocus = cmPush, p, false
+				it.trashNew = slices.Clone(touched)
+			}
 		}
 		return
 	}

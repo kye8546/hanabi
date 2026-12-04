@@ -88,6 +88,7 @@ type clueRec struct {
 	bluffBy      int
 	bluffX       ident // 那次盲打出的牌面（確定是 Bluff 時 bluffDenies 用）
 	anySave      bool  // Level 9 Locked Hand Save / 8 Clue Save：焦點只是被救下，不是 play clue
+	push         bool  // Level 14 Trash Push：焦點是被推出來的牌（沒被點到，接收者盲打）
 }
 
 // state 是 AI 依公開資訊重播整局後的認知。

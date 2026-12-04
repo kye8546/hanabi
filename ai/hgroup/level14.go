@@ -93,3 +93,33 @@ func (s *state) notTrashOrder(a game.Action, why string) game.Action {
 	}
 	return a
 }
+
+// pushDeps（Level 14 Trash Push Prompt / Trash Push Finesse）：被推出來的牌 t 在接收者輪到時就能打——中間缺的每一張
+// 都由給提示者與接收者之間的人當連接牌打出（「cannot be in reverse ... must fully resolve by the time the clued player
+// gets a turn」）。別處已被拿到、持有者自己會打的牌不算（不一定在接收者之前打出；自我對局 3 人局 seed 33：R2 在
+// 後面的人手上已被提示，被推出來的 R3 被當成 delayed 的讀法，接收者盲打錯）。
+func (s *state) pushDeps(giver, R int, t ident, deps []dep) bool {
+	for _, d := range deps {
+		if !s.between(giver, R, d.player) {
+			return false
+		}
+	}
+	for r := s.stacks[t.color()] + 1; r < t.rank(); r++ {
+		if !slices.ContainsFunc(deps, func(d dep) bool { return d.id == identOf(t.color(), r) }) {
+			return false
+		}
+	}
+	return true
+}
+
+// between：照座位順序，p 在 a 之後、b 之前（不含兩端）。
+func (s *state) between(a, b, p int) bool {
+	dp, db := (p-a+s.n)%s.n, (b-a+s.n)%s.n
+	return dp > 0 && dp < db
+}
+
+// stallClue：giver 這一手是 Stall Table 嚴重度 2 以上的拖延情況（提示滿 8、鎖手、Double Discard Situation 或被 Scream 叫到），
+// 他給的提示照拖延解讀。
+func (s *state) stallClue(giver int) bool {
+	return s.knows(lvStall) && s.stallSeverity(giver) >= 2 && s.stallValid(giver)
+}

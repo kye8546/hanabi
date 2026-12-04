@@ -119,6 +119,13 @@ func (s *state) evalClue(R int, h game.Hint, dist int) (clueEval, bool) {
 		return s.evalChopMove(it, ev, h, dist), true
 	}
 	t := it.truth
+	if it.cmKind == cmPush && (!(it.planOK && slices.ContainsFunc(it.cands, func(c cand) bool { return c.id == t })) ||
+		s.gottenAs(s.me, s.me, t, it.focus) || s.maybeMine(t)) {
+		// Level 14 Trash Push：接收者會盲打被推出來的牌，它卻不是能接上的牌；或它和別處已被拿到的牌重複（被推出來的牌
+		// 也要守 Good Touch：自我對局 3 人局 seed 66 推出 G4，接收者被「4」點到的另一張 G4 接著被當成 Y4 打錯）
+		ev.misleads, ev.danger = true, true
+		return ev, true
+	}
 
 	var seen idSet
 	var side []int

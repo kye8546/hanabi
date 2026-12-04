@@ -68,6 +68,7 @@ const (
 	lvKnownBluff        = 13 // Known Bluff：Bluff Seat 的人知道自己沒有連接牌、看不出別的解釋，仍盲打 finesse position
 	lvGoodTouchBluff    = 13 // Good Touch Bluff：接得上的那張已在我手上被提示，給提示者才會這樣給——我那張就是它
 	lvTrashOrder        = 14 // Trash Order Chop Move、Shout Discard Order Chop Move：跳過左邊的已知垃圾、棄別張，後面第幾位 Chop Move
+	lvTrashPush         = 14 // Trash Push（含 Trash Push Prompt / Finesse）：只點到 chop 上的垃圾，新的 chop 要立刻打出
 )
 
 // knows：這個 AI 的等級已經學到從 lv 開始的技巧。
