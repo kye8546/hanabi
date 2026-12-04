@@ -149,3 +149,98 @@ func TestL14TrashPushDelayedIsNot(t *testing.T) {
 		t.Fatalf("Alice 不該用「1」推出還要等 Cathy 的 r3（%s）", bots[0].Why())
 	}
 }
+
+// trashChecks：座位 R 的 slots 這幾張被大家記成垃圾、cm 這幾張被 Chop Move（每位 bot 先 Observe）。
+func trashChecks(t *testing.T, g *game.Game, bots []*Bot, lv, R int, bad, cm []int) {
+	t.Helper()
+	for p := range bots {
+		bots[p].Observe(g.View(p))
+		for _, sl := range bad {
+			if got := bots[p].s.notes[g.Hands[R][sl].Card.ID].bad; got != (lv >= 14) {
+				t.Errorf("Lv%d：座位 %d 把座位 %d 的 slot %d 記成垃圾 = %v", lv, p, R, sl+1, got)
+			}
+		}
+		for _, sl := range cm {
+			if got := bots[p].s.notes[g.Hands[R][sl].Card.ID].cm; got != (lv >= 14) {
+				t.Errorf("Lv%d：座位 %d 把座位 %d 的 slot %d 記成 Chop Moved = %v", lv, p, R, sl+1, got)
+			}
+		}
+	}
+}
+
+func TestL14TrashFinesse(t *testing.T) {
+	// 原文 The Trash Finesse：除了 r1、y1 以外的 1 都已打出，Alice「1」點到 Donald 的 b1（他會讀成 r1 或 y1）。
+	// Bob 看得到 Cathy 的 finesse position 是 r1，不動；Cathy 盲打出 r1；Donald 的 1 是垃圾，slot 3、4 被 Chop Move。
+	// Lv13 沒有這個慣例：Cathy 不盲打
+	for _, lv := range []int{13, 14} {
+		g, bots := scenario6(t, lv, "g1 b1 w1", "g4 y4 b4 w4", "g3 y3 b3 w3", "r1 g4 b4 y4", "y4 b1 g4 w4")
+		g.Hints = 5
+		force(t, g, game.HintRankTo(3, 1))
+		if a := step(t, g, bots); a.Type == game.ActPlay {
+			t.Fatalf("Lv%d：Bob 不該盲打（%+v，%s）", lv, a, bots[1].Why())
+		}
+		a := step(t, g, bots)
+		if got := a == game.Play(0) && g.Fireworks[game.Red] == 1; got != (lv >= 14) {
+			t.Fatalf("Lv%d：Cathy 盲打出 r1 = %v（%+v，%s）", lv, got, a, bots[2].Why())
+		}
+		if lv < 14 {
+			continue
+		}
+		trashChecks(t, g, bots, lv, 3, []int{1}, []int{2, 3})
+		if a := step(t, g, bots); a == game.Play(1) {
+			t.Errorf("Donald 的 1 是垃圾，不該打出（%s）", bots[3].Why())
+		}
+	}
+}
+
+func TestL14TrashFinesseTwoCards(t *testing.T) {
+	// 原文：Trash Finesse 點到的新牌全是垃圾，而且只承諾一張。只剩 r1、b1，「1」點到 Donald 的兩張 g1（他讀成 r1、b1），
+	// Cathy 的 finesse position 是 r1：Bob 不必盲打 b1；Cathy 盲打出 r1 後 Donald 的兩張都是垃圾，slot 3、4 被 Chop Move
+	g, bots := scenario6(t, 14, "y1 g1 w1", "g4 y4 b4 w4", "b1 y3 g3 w3", "r1 g4 b4 y4", "g1 g1 y4 w4")
+	g.Hints = 5
+	force(t, g, game.HintRankTo(3, 1))
+	if a := step(t, g, bots); a.Type == game.ActPlay {
+		t.Fatalf("Bob 不該盲打（%+v，%s）", a, bots[1].Why())
+	}
+	if a := step(t, g, bots); a != game.Play(0) || g.Fireworks[game.Red] != 1 {
+		t.Fatalf("Cathy 應盲打出 r1，卻做了 %+v（%s）", a, bots[2].Why())
+	}
+	trashChecks(t, g, bots, 14, 3, []int{0, 1}, []int{2, 3})
+}
+
+func TestL14TrashBluff(t *testing.T) {
+	// 原文 The Trash Bluff：除了 r2 以外的 2 都已打出，Alice「2」點到 Cathy 的 b2（焦點，她讀成 r2）與 g2。
+	// Bob 坐在 Bluff Seat，盲打 finesse position 以為是 r2，打出的是 b3：接不上、又沒有一般 Bluff 的目標——
+	// Trash Bluff，Cathy 的兩張 2 都是垃圾，slot 5 被 Chop Move
+	for _, lv := range []int{13, 14} {
+		g, bots := scenario6(t, lv, "r1 y2 g2 b2 w2", "y4 g4 b4 w4 y4", "b3 g4 w4 y4 b4", "w4 b2 y4 g2 g4")
+		g.Hints = 5
+		force(t, g, game.HintRankTo(2, 2))
+		a := step(t, g, bots)
+		if got := a == game.Play(0) && g.Fireworks[game.Blue] == 3; got != (lv >= 14) {
+			t.Fatalf("Lv%d：Bob 盲打出 b3 = %v（%+v，%s）", lv, got, a, bots[1].Why())
+		}
+		if lv < 14 {
+			continue
+		}
+		trashChecks(t, g, bots, lv, 2, []int{1, 3}, []int{4})
+		if a := step(t, g, bots); a.Type == game.ActPlay {
+			t.Errorf("Cathy 的 2 是垃圾，不該打出（%+v，%s）", a, bots[2].Why())
+		}
+	}
+}
+
+func TestL14TrashFinesseEarlierPlayer(t *testing.T) {
+	// 同 TestL14TrashFinesse，但 r1 在 Bob 的 finesse position、Cathy 沒有：Cathy 看不到自己的牌、先記成自己要盲打，
+	// Bob 盲打出 r1 後就作廢，她不再盲打
+	g, bots := scenario6(t, 14, "g1 b1 w1", "g4 y4 b4 w4", "r1 y3 g3 w3", "g3 y4 b4 y4", "y4 b1 g4 w4")
+	g.Hints = 5
+	force(t, g, game.HintRankTo(3, 1))
+	if a := step(t, g, bots); a != game.Play(0) || g.Fireworks[game.Red] != 1 {
+		t.Fatalf("Bob 應盲打出 r1，卻做了 %+v（%s）", a, bots[1].Why())
+	}
+	if a := step(t, g, bots); a.Type == game.ActPlay {
+		t.Fatalf("Cathy 不該盲打（%+v，%s）", a, bots[2].Why())
+	}
+	trashChecks(t, g, bots, 14, 3, []int{1}, []int{2, 3})
+}

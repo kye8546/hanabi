@@ -474,6 +474,13 @@ func (s *state) apply(e game.Event) {
 		if e.Type == game.EvPlay && !resp && s.detectBluff(e, justClued) {
 			s.bluffCard = e.Card.ID
 		}
+		// Level 14 Trash Finesse / Trash Bluff（一般的 Bluff 優先）：焦點是垃圾，這次盲打不當其他提示的證據
+		if e.Type == game.EvPlay && !resp && s.bluffCard < 0 {
+			if rec := s.detectTrashFinesse(e, justClued); rec != nil {
+				s.bluffCard = e.Card.ID
+				s.applyTrashFinesse(rec, e.Card.ID)
+			}
+		}
 		var connRecs, eitherWay []*clueRec
 		var origin *clueRec
 		blindDenied := s.blindDenied(e, resp)

@@ -69,6 +69,7 @@ const (
 	lvGoodTouchBluff    = 13 // Good Touch Bluff：接得上的那張已在我手上被提示，給提示者才會這樣給——我那張就是它
 	lvTrashOrder        = 14 // Trash Order Chop Move、Shout Discard Order Chop Move：跳過左邊的已知垃圾、棄別張，後面第幾位 Chop Move
 	lvTrashPush         = 14 // Trash Push（含 Trash Push Prompt / Finesse）：只點到 chop 上的垃圾，新的 chop 要立刻打出
+	lvTrashFinesse      = 14 // Trash Finesse / Trash Bluff：接收者會把垃圾焦點當成能打的牌，中間的人盲打；焦點與新牌是垃圾，右邊的牌 Chop Move
 )
 
 // knows：這個 AI 的等級已經學到從 lv 開始的技巧。

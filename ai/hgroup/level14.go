@@ -1,4 +1,5 @@
-// Level 14（docs/level-14.mdx）：Trash Moves——Trash Order Chop Move、Shout Discard Order Chop Move。
+// Level 14（docs/level-14.mdx）：Trash Moves——Trash Order Chop Move、Shout Discard Order Chop Move、Trash Push、
+// Trash Finesse / Trash Bluff。
 
 package hgroup
 
@@ -122,4 +123,145 @@ func (s *state) between(a, b, p int) bool {
 // 他給的提示照拖延解讀。
 func (s *state) stallClue(giver int) bool {
 	return s.knows(lvStall) && s.stallSeverity(giver) >= 2 && s.stallValid(giver)
+}
+
+// directReadings（Level 14 Trash Finesse / Reverse Trash Finesse）：rec 的接收者會把焦點直接當成的牌面——每種解讀都是
+// 現在就能打、不需要連接牌的 play clue（他輪到時就會打出）。有任何要連接牌或 save 的解讀時回傳 0。
+func (s *state) directReadings(rec *clueRec) idSet {
+	if rec.push || rec.bluff || rec.anySave || len(rec.cands) == 0 || !slices.Contains(rec.fresh, rec.focus) {
+		return 0
+	}
+	var u idSet
+	for _, c := range rec.cands {
+		if c.save || len(c.deps) > 0 || !s.playableNow(c.id) {
+			return 0
+		}
+		u |= setOf(c.id)
+	}
+	return u
+}
+
+// trashFinesseMe（Level 14 The Trash Finesse，提示當下、我看得到焦點時）：焦點是給提示者知道的垃圾，接收者卻會把它當成
+// X 裡的某張直接打出（directReadings）——給提示者是要給提示者與接收者之間、finesse position 上有 X 的那個人盲打它。
+// 我在中間、我之後到接收者之前沒看到別人的 finesse position 是 X 的牌，就是我：把我的 finesse position 記成要盲打的 X。
+// 只承諾一張（原文：Double Trash Finesses are explicitly disallowed；兩張 1 的例子：Bob 看到 Cathy 有 r1 就夠了，
+// 不必盲打 b1）——所以只看我之後的人：我之前的人看得到我的也會讓給我；他看不到我的、先盲打出來的話，
+// applyTrashFinesse 撤掉我這邊的筆記。
+func (s *state) trashFinesseMe(rec *clueRec, it interp) {
+	giver, R := rec.giver, rec.target
+	if !s.knows(lvTrashFinesse) || !it.hasTruth || !s.between(giver, R, s.me) ||
+		!(s.trash(it.truth) || s.seenGotten(giver, it.truth, rec.focus)) {
+		return
+	}
+	X := s.directReadings(rec)
+	if X == 0 || X.has(it.truth) || slices.ContainsFunc(X.list(), s.maybeMine) {
+		// 我手上被拿到的牌可能是 X 的某張：給提示者和接收者都看得到它，接收者可能知道焦點不是那張——多半只是拖延
+		// （自我對局 4 人局 seed 16 t55：終局拖延用藍色點到 P0 的垃圾 B3，B5 在我手上已被提示，我看不到，以為 P0 會讀成 B5）
+		return
+	}
+	for q := range s.n {
+		if !s.between(s.me, R, q) {
+			continue
+		}
+		if fp := s.finessePos(q); fp >= 0 {
+			if t, ok := s.see(s.me, fp); ok && X.has(t) {
+				return // 是他
+			}
+		}
+	}
+	fp := s.finessePos(s.me)
+	if fp < 0 || s.myPoss(fp)&X == 0 {
+		return
+	}
+	n := s.notes[fp]
+	n.poss &= X
+	s.got(fp, giver)
+	n.finessed, n.finRec, n.willPlay = true, rec, true
+	rec.changed = append(rec.changed, fp)
+}
+
+// seenGotten：我看得到、給提示者也知道已被拿到的牌（不在我手上）有實際是 t 的。trashFinesseMe 用它判斷焦點是垃圾：
+// 我自己手上被記成 t 的牌，給提示者看得到實際是不是（自我對局 4 人局 seed 33：我的 finesse position 大家都記成被 finesse
+// 的 Y1、實際是 B1，給提示者用「1」點 Y1 是一般的 play clue，我卻當成 Trash Finesse 又盲打下一張）。
+func (s *state) seenGotten(giver int, t ident, exclude int) bool {
+	for p, h := range s.hands {
+		if p == s.me {
+			continue
+		}
+		for _, id := range h {
+			if id == exclude || !s.live(id) || !s.knowsFinessed(giver, id) {
+				continue
+			}
+			if x, ok := s.see(s.me, id); ok && x == t && (p != giver || s.giverMayKnow(s.me, id, t)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// detectTrashFinesse（Level 14，在打出事件處理前、Level 11 detectBluff 之後呼叫）：P 盲打出沒被提示的牌 x，
+//   - The Trash Finesse：x 是某個提示的接收者會把焦點直接當成的牌面（directReadings），P 在給提示者與接收者之間、
+//     打的是提示當下的 finesse position，他和接收者在那之後都還沒行動——焦點是垃圾（給提示者要的是 P 這張）；
+//   - The Trash Bluff：x 不是那些牌面，P 坐在 Bluff Seat、這是提示後的第一個行動（一般的 Bluff 優先，detectBluff 已判斷過）。
+//
+// 有別的提示要這張牌（recsWanting）、被別的提示 finesse、是 Gentleman's Discard 的牌時不算。回傳那個提示；不是則回傳 nil。
+func (s *state) detectTrashFinesse(e game.Event, justClued *clueRec) *clueRec {
+	if !s.knows(lvTrashFinesse) || e.Type != game.EvPlay {
+		return nil
+	}
+	id, P, x := e.Card.ID, e.Player, identOfCard(e.Card)
+	n := s.notes[id]
+	if n.clued || len(s.recsWanting(id)) > 0 || s.gdCard(id) {
+		return nil
+	}
+	for i := len(s.recs) - 1; i >= 0; i-- {
+		rec := s.recs[i]
+		R := rec.target
+		if s.holder(rec.focus) != R || !s.between(rec.giver, R, P) || s.acted[R] > rec.seq || s.acted[P] > rec.seq ||
+			rec.fpAt == nil || rec.fpAt[P] != id || n.finessed && n.finRec != rec {
+			continue // 被別的提示 finesse 的牌（例如之前的提示要它當 Y1）是在接那個提示
+		}
+		X := s.directReadings(rec)
+		if X == 0 || s.bluffBlocked(rec, P, id, x) {
+			// 他可能是在接較早的提示（Level 11 同一個判斷；自我對局 5 人局 seed 237 t5：P4 盲打出 G1 是在接 t2 的 finesse，
+			// 剛收到藍色的 P2 以為是 Trash Bluff，把自己的 B1 當成垃圾）
+			continue
+		}
+		if X.has(x) || rec == justClued && s.bluffSeat(rec.giver, P) {
+			return rec
+		}
+	}
+	return nil
+}
+
+// applyTrashFinesse：rec 是 Trash Finesse / Trash Bluff。這次提示點到的新牌全是垃圾，最右邊那張右邊、沒被提示的牌全部
+// Chop Move（焦點本來就在 chop 上時不 Chop Move：「At level 23 and below ... nothing extra happens」）；提示的解讀作廢，
+// 別人（不是 played 這張）為它寫下的盲打筆記也作廢（trashFinesseMe：只承諾一張）。
+func (s *state) applyTrashFinesse(rec *clueRec, played int) {
+	R := rec.target
+	for _, id := range rec.changed {
+		if n, ok := s.note(id); ok && id != played && s.holder(id) >= 0 && n.finessed && n.finRec == rec {
+			s.resetNote(id)
+		}
+	}
+	last := -1
+	for _, id := range rec.fresh {
+		if s.holder(id) != R {
+			continue
+		}
+		n := s.notes[id]
+		n.bad, n.willPlay = true, false
+		last = max(last, slices.Index(s.hands[R], id))
+	}
+	if !rec.chop && last >= 0 {
+		var cm []int
+		for _, id := range s.hands[R][last+1:] {
+			if n := s.notes[id]; !n.clued && !n.cm && !n.finessed {
+				cm = append(cm, id)
+			}
+		}
+		s.chopMove(R, cm)
+	}
+	rec.cands, rec.fallback, rec.plan = nil, nil, nil
 }

@@ -590,6 +590,7 @@ func (s *state) onClue(e game.Event) {
 			s.lockMine(rec, it)
 		}
 		s.knownBluff(rec, it)
+		s.trashFinesseMe(rec, it)
 	}
 	s.recs = append(s.recs, rec)
 	s.lastClue = rec
