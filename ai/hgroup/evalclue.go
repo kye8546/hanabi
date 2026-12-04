@@ -126,6 +126,12 @@ func (s *state) evalClue(R int, h game.Hint, dist int) (clueEval, bool) {
 		ev.misleads, ev.danger = true, true
 		return ev, true
 	}
+	if it.cmKind == 0 && h.Kind == game.HintRank && !it.anySave && !it.chopFocus && !s.notes[it.focus].clued && !s.stallClue(s.me) && s.reverseTrashSeen(R, s.me, it.focus, s.directIDs(it.cands)) {
+		// Level 14 Reverse Trash Finesse：後面的人 finesse position 上有同一張，接收者會立刻棄掉焦點（Gentleman's Discard），
+		// 不是直接打出——直接提示後面那張就好
+		ev.misleads = true
+		return ev, true
+	}
 
 	var seen idSet
 	var side []int

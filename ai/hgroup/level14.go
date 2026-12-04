@@ -1,5 +1,5 @@
 // Level 14（docs/level-14.mdx）：Trash Moves——Trash Order Chop Move、Shout Discard Order Chop Move、Trash Push、
-// Trash Finesse / Trash Bluff。
+// Trash Finesse / Trash Bluff、Reverse Trash Finesse、Forced Gentleman's Discard Chop Move。
 
 package hgroup
 
@@ -128,11 +128,21 @@ func (s *state) stallClue(giver int) bool {
 // directReadings（Level 14 Trash Finesse / Reverse Trash Finesse）：rec 的接收者會把焦點直接當成的牌面——每種解讀都是
 // 現在就能打、不需要連接牌的 play clue（他輪到時就會打出）。有任何要連接牌或 save 的解讀時回傳 0。
 func (s *state) directReadings(rec *clueRec) idSet {
-	if rec.push || rec.bluff || rec.anySave || len(rec.cands) == 0 || !slices.Contains(rec.fresh, rec.focus) {
+	if rec.push || rec.bluff || rec.anySave || rec.stall || !slices.Contains(rec.fresh, rec.focus) {
+		// 拖延的情況（Stall Table 嚴重度 2 以上）照拖延解讀（自我對局 4 人局 seed 148 t20：被 Scream 叫到的人用「4」拖延，
+		// 點到 chop 上的 G4，後面的人 finesse position 也是 G4，接收者讀成 Reverse Trash Finesse 而棄掉）
+		return 0
+	}
+	return s.directIDs(rec.cands)
+}
+
+// directIDs：每種解讀都是現在就能打、不需要連接牌的 play clue 時，回傳那些牌面；否則 0。
+func (s *state) directIDs(cands []cand) idSet {
+	if len(cands) == 0 {
 		return 0
 	}
 	var u idSet
-	for _, c := range rec.cands {
+	for _, c := range cands {
 		if c.save || len(c.deps) > 0 || !s.playableNow(c.id) {
 			return 0
 		}
@@ -264,4 +274,137 @@ func (s *state) applyTrashFinesse(rec *clueRec, played int) {
 		s.chopMove(R, cm)
 	}
 	rec.cands, rec.fallback, rec.plan = nil, nil, nil
+}
+
+// reverseTrashSeen（Level 14 The Reverse Trash Finesse）：接收者 R 會把焦點直接當成 X 裡的某張打出，而從 R 的角度，
+// X 的每一張都正好在 R 之後、給提示者之前某人的 finesse position 上，也都還有另一張（「must contain a potential
+// Gentleman's Discard」：不會讓 critical 的牌盲打）——可能是 Reverse Trash Finesse，R 必須立刻棄掉焦點。
+// 終局不做（原文：towards the end of the game, Reverse Trash Finesses are "turned off"）。
+// 用我看得到的牌判斷；我自己在那一段裡、看不到自己的 finesse position 時，當成可能是。
+func (s *state) reverseTrashSeen(R, giver, focus int, X idSet) bool {
+	if !s.knows(lvReverseTrash) || s.endGame() || X.count() != 1 || R == giver {
+		// 只看一種牌面的（原文的例子）：好幾種時每一種都要在後面某人的 finesse position 上，很少見，
+		// 傳給誰、Gentleman's Discard 的追蹤（gdRec 只記一種牌面）都會變複雜
+		return false
+	}
+	for _, x := range X.list() {
+		if x.copies()-s.discarded[x] < 2 || slices.ContainsFunc(s.hands[s.me], func(id int) bool {
+			return id != focus && s.gotten(id) && s.myPoss(id).has(x)
+		}) {
+			return false // 我手上被拿到的牌可能是 x：大家看得到它，R 可能知道焦點不是 x
+		}
+		found := false
+		for q := range s.n {
+			if !s.between(R, giver, q) {
+				continue
+			}
+			fp := s.finessePos(q)
+			if fp < 0 {
+				continue
+			}
+			if t, ok := s.see(s.me, fp); ok && t == x || q == s.me && s.myPoss(fp).has(x) {
+				found = true
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
+}
+
+// reverseTrashRec：rec 是給 R 的、可能是 Reverse Trash Finesse 的提示（焦點還在他手上、他在那之後還沒行動）。
+func (s *state) reverseTrashRec(R int) (*clueRec, idSet) {
+	for i := len(s.recs) - 1; i >= 0; i-- {
+		rec := s.recs[i]
+		if rec.target != R || s.acted[R] > rec.seq {
+			continue
+		}
+		if s.holder(rec.focus) != R || rec.chop || rec.hint.Kind != game.HintRank {
+			// 焦點在 chop 上的提示可能是救它（自我對局 5 人局 seed 242 t14：「2」緊急救 P4 chop 上的 G2，P4 讀成 B2，
+			// 看到 P2 的 finesse position 是 B2 就棄掉了）。只看數字提示（原文的例子）：顏色提示時後面的人 finesse position 上
+			// 正好是能打的那張，焦點就也可能是下一張、要 Reverse Finesse 他（自我對局 3 人局 seed 66 t11：紅色點 P2 的 R1，
+			// P0 的 finesse position 也是 R1，P2 自己只讀成 R1 而棄掉，其他人都還留著「R2，Reverse Finesse P0」）
+			continue
+		}
+		if X := s.directReadings(rec); s.reverseTrashSeen(R, rec.giver, rec.focus, X) {
+			return rec, X
+		}
+	}
+	return nil, 0
+}
+
+const reverseTrashWhy = "Reverse Trash Finesse：後面的人 finesse position 上有同一張，棄掉焦點（是垃圾就證明是他的，是真的就是 Gentleman's Discard）"
+
+// stepReverseTrash（Level 14）：我收到的提示可能是 Reverse Trash Finesse，提示後的第一個行動就棄掉焦點
+// （原文：「the player who receives the clue is forced into immediately discarding the card ... By discarding, it covers both cases」）。
+// 提示滿 8 不能棄牌時照常。
+func (s *state) stepReverseTrash(t *turn) (game.Action, string, bool) {
+	if t.v.Hints >= game.MaxHints {
+		return game.Action{}, "", false
+	}
+	if rec, _ := s.reverseTrashRec(s.me); rec != nil {
+		return game.Discard(slices.Index(s.hands[s.me], rec.focus)), reverseTrashWhy, true
+	}
+	return game.Action{}, "", false
+}
+
+// reverseTrash 記下 R 棄掉焦點前算好的 Reverse Trash Finesse（棄牌事件處理前算，處理完後套用）。
+type reverseTrash struct {
+	rec *clueRec
+	X   idSet
+	cm  []int // 焦點右邊要 Chop Move 的牌
+}
+
+// detectReverseTrash：R 在提示後的第一個行動棄掉焦點，而那個提示可能是 Reverse Trash Finesse（reverseTrashSeen）。
+func (s *state) detectReverseTrash(e game.Event) *reverseTrash {
+	if !s.knows(lvReverseTrash) || e.Type != game.EvDiscard {
+		return nil
+	}
+	rec, X := s.reverseTrashRec(e.Player)
+	if rec == nil || rec.focus != e.Card.ID {
+		return nil
+	}
+	rt := &reverseTrash{rec: rec, X: X}
+	h := s.hands[e.Player]
+	for _, id := range h[slices.Index(h, e.Card.ID)+1:] {
+		if n := s.notes[id]; !n.clued && !n.cm && !n.finessed {
+			rt.cm = append(rt.cm, id)
+		}
+	}
+	return rt
+}
+
+// applyReverseTrash（棄牌事件處理完後）：不論棄掉的是垃圾還是真的那張，焦點右邊的牌都 Chop Move（The Forced Gentleman's
+// Discard Chop Move）。棄掉的是垃圾（Reverse Trash Finesse）或真的那張（Gentleman's Discard）都一樣：R 之後、給提示者之前
+// finesse position 上有那張的第一位盲打它，看不到別人有、我在那一段裡就是我（Level 10 的 gentleman 已經處理時不重複）。
+func (s *state) applyReverseTrash(rt *reverseTrash, e game.Event) {
+	R, giver := e.Player, rt.rec.giver
+	s.chopMove(R, slices.DeleteFunc(rt.cm, func(id int) bool { return s.holder(id) != R || s.notes[id].cm }))
+	x, _ := rt.X.single()
+	if slices.ContainsFunc(s.gds, func(g gdRec) bool { return g.seq == s.seq && g.giver == R }) {
+		return // Level 10 的 gentleman 已經處理（x 現在就能打，它一定記進 gds）
+	}
+	// 看得到的優先（照座位順序第一位）；都看不到、我在那一段裡就是我
+	for _, mine := range []bool{false, true} {
+		for k := 1; k < s.n; k++ {
+			q := (R + k) % s.n
+			if !s.between(R, giver, q) {
+				break
+			}
+			fp := s.finessePos(q)
+			if fp < 0 || (q == s.me) != mine {
+				continue
+			}
+			if t, ok := s.see(s.me, fp); ok && t != x || !ok && !s.myPoss(fp).has(x) {
+				continue
+			}
+			n := s.notes[fp]
+			n.poss = setOf(x)
+			s.got(fp, R)
+			n.finessed, n.willPlay, n.finRec = true, true, nil
+			s.gds = append(s.gds, gdRec{player: q, card: fp, id: x, seq: s.seq, giver: R, guessed: mine})
+			return
+		}
+	}
 }

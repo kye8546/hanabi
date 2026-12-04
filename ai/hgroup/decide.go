@@ -45,6 +45,7 @@ type decideStep func(s *state, t *turn) (game.Action, string, bool)
 // decideSteps 是決策的優先順序，由上而下第一個成立的就是這手的行動；最後的棄牌一定成立。
 var decideSteps = []decideStep{
 	(*state).stepPositional,        //    Level 8 回應 Positional Discard / Misplay（只在這一手有效）
+	(*state).stepReverseTrash,      //    Level 14 可能是 Reverse Trash Finesse：提示後的第一個行動就棄掉焦點
 	(*state).stepDeferFinesse,      //    Level 5 Urgency Principle 的例外：下一位要棄掉必須保留的 chop，先救再盲打
 	(*state).stepFinesseBlindPlay,  // 1. 被 finesse 的牌立刻盲打（Finesse Urgency）
 	(*state).stepOrderChopMoveNext, //    Order Chop Move 能保護下一位必須保留的 chop：比給他提示好

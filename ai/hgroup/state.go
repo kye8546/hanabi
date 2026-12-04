@@ -89,6 +89,7 @@ type clueRec struct {
 	bluffX       ident // 那次盲打出的牌面（確定是 Bluff 時 bluffDenies 用）
 	anySave      bool  // Level 9 Locked Hand Save / 8 Clue Save：焦點只是被救下，不是 play clue
 	push         bool  // Level 14 Trash Push：焦點是被推出來的牌（沒被點到，接收者盲打）
+	stall        bool  // Level 14：給提示者這一手在 Stall Table 嚴重度 2 以上的拖延情況（stallClue），照拖延解讀，不是 Trash Finesse
 }
 
 // state 是 AI 依公開資訊重播整局後的認知。
@@ -443,9 +444,12 @@ func (s *state) apply(e game.Event) {
 		}
 		// Level 7：照他棄牌前（大家看到的）手牌判斷是不是 Scream / Shout Discard
 		var scream *screamRec
+		var rtrash *reverseTrash
 		tocm, tocmChop := -1, -1
 		if e.Type == game.EvDiscard {
 			scream = s.detectScream(e.Player, e.Card.ID)
+			// Level 14 Reverse Trash Finesse / Forced Gentleman's Discard Chop Move：照他棄牌前的手牌與解讀判斷
+			rtrash = s.detectReverseTrash(e)
 			// Level 14 Trash Order Chop Move：照他棄牌前的手牌算跳過了幾張已知垃圾
 			if tocm = s.trashOrderTarget(e.Player, e.Card.ID); tocm >= 0 {
 				tocmChop = s.publicChop(tocm, nil)
@@ -555,6 +559,9 @@ func (s *state) apply(e game.Event) {
 		}
 		if tocmChop >= 0 && s.holder(tocmChop) == tocm && !s.notes[tocmChop].cm {
 			s.chopMove(tocm, []int{tocmChop})
+		}
+		if rtrash != nil {
+			s.applyReverseTrash(rtrash, e)
 		}
 		if scream != nil {
 			s.scream = scream

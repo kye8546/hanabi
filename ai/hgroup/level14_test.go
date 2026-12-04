@@ -244,3 +244,61 @@ func TestL14TrashFinesseEarlierPlayer(t *testing.T) {
 	}
 	trashChecks(t, g, bots, 14, 3, []int{1}, []int{2, 3})
 }
+
+func TestL14ReverseTrashFinesse(t *testing.T) {
+	// 原文 The Reverse Trash Finesse：除了 r2 以外的 2 都已打出，Alice「2」點到 Bob 的 g2（他讀成 r2），Bob 看到 Cathy 的
+	// finesse position 是 r2，立刻棄掉那張 2；是 g2，Cathy 盲打出 r2，Bob 的 slot 2–5 被 Chop Move。
+	// 另一種情況是 Bob 的 2 真的是 r2：一樣棄掉（Gentleman's Discard），Cathy 照樣盲打、Bob 的牌照樣 Chop Move
+	// （The Forced Gentleman's Discard Chop Move）。Lv13 沒有這個慣例：Bob 直接打出
+	for _, bob := range []string{"g2", "r2"} {
+		for _, lv := range []int{13, 14} {
+			g, bots := scenario6(t, lv, "r1 y2 g2 b2 w2", "y4 g4 b4 w4 r4", bob+" y4 g3 b3 w3", "r2 y4 b4 g4 w4")
+			g.Hints = 5
+			force(t, g, game.HintRankTo(1, 2))
+			a := step(t, g, bots)
+			if got := a == game.Discard(0); got != (lv >= 14) {
+				t.Fatalf("Bob 的 %s，Lv%d：棄掉那張 2 = %v（%+v，%s）", bob, lv, got, a, bots[1].Why())
+			}
+			if lv < 14 {
+				continue
+			}
+			if a := step(t, g, bots); a != game.Play(0) || g.Fireworks[game.Red] != 2 {
+				t.Fatalf("Bob 的 %s：Cathy 應盲打出 r2，卻做了 %+v（%s）", bob, a, bots[2].Why())
+			}
+			for p := range bots {
+				bots[p].Observe(g.View(p))
+				for sl := 1; sl < 5; sl++ {
+					if !bots[p].s.notes[g.Hands[1][sl].Card.ID].cm {
+						t.Errorf("Bob 的 %s：座位 %d 沒把 Bob 的 slot %d 記成 Chop Moved", bob, p, sl+1)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestL14ReverseTrashNeedsGentleman(t *testing.T) {
+	// 原文：Reverse Trash Finesse 必須含有可能的 Gentleman's Discard。r2 已棄一張、另一張在 Cathy 的 slot 2：
+	// Bob 知道自己的 2 是垃圾（不打它）；他棄掉它後 Cathy 不盲打（critical 的 r2 不能被 Gentleman's Discard）
+	g, bots := scenario6(t, 14, "r1 y2 g2 b2 w2", "y4 g4 b4 w4 r4", "g2 y4 g3 b3 w3", "y4 r2 b4 g4 w4")
+	g.Discards = append(g.Discards, card(t, "r2"))
+	g.Hints = 5
+	force(t, g, game.HintRankTo(1, 2))
+	bots[1].Observe(g.View(1))
+	if a := bots[1].Act(g.View(1)); a == game.Play(0) {
+		t.Fatalf("Bob 不該打出那張 2（%s）", bots[1].Why())
+	}
+	force(t, g, game.Discard(0))
+	if a := step(t, g, bots); a.Type == game.ActPlay {
+		t.Fatalf("Cathy 不該盲打（%+v，%s）", a, bots[2].Why())
+	}
+}
+
+func TestL14GiveNoReverseTrash(t *testing.T) {
+	// 給提示的一方：Cathy 的 finesse position 也是 r2 時，不提示 Bob 的 r2（他會讀成可能是 Reverse Trash Finesse 而棄掉）
+	g, bots := scenario6(t, 14, "r1 y2 g2 b2 w2", "y4 g4 b4 w4 y4", "r2 y4 g3 b3 w3", "r2 y4 b4 g4 w4")
+	g.Hints = 5
+	if a := step(t, g, bots); a == game.HintRankTo(1, 2) || a == game.HintColorTo(1, game.Red) {
+		t.Fatalf("Alice 不該提示 Bob 的 r2（%+v，%s）", a, bots[0].Why())
+	}
+}

@@ -70,6 +70,7 @@ const (
 	lvTrashOrder        = 14 // Trash Order Chop Move、Shout Discard Order Chop Move：跳過左邊的已知垃圾、棄別張，後面第幾位 Chop Move
 	lvTrashPush         = 14 // Trash Push（含 Trash Push Prompt / Finesse）：只點到 chop 上的垃圾，新的 chop 要立刻打出
 	lvTrashFinesse      = 14 // Trash Finesse / Trash Bluff：接收者會把垃圾焦點當成能打的牌，中間的人盲打；焦點與新牌是垃圾，右邊的牌 Chop Move
+	lvReverseTrash      = 14 // Reverse Trash Finesse、Forced Gentleman's Discard Chop Move：可能是反向的 Trash Finesse 時接收者立刻棄掉焦點
 )
 
 // knows：這個 AI 的等級已經學到從 lv 開始的技巧。

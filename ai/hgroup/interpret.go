@@ -508,7 +508,8 @@ func (s *state) onClue(e game.Event) {
 	}
 
 	rec := &clueRec{giver: e.Player, target: R, focus: it.focus, cands: it.cands, fallback: it.fallback,
-		fpAt: fpAt, changed: []int{it.focus}, chop: it.chopFocus, fresh: it.newCards, seq: s.seq, saveView: it.saveView, free: it.free, hint: e.Hint, anySave: it.anySave}
+		fpAt: fpAt, changed: []int{it.focus}, chop: it.chopFocus, fresh: it.newCards, seq: s.seq, saveView: it.saveView, free: it.free, hint: e.Hint, anySave: it.anySave,
+		stall: s.knows(lvTrashFinesse) && s.stallClue(e.Player)}
 	var u idSet
 	for _, c := range it.cands {
 		u |= 1 << c.id
