@@ -110,6 +110,7 @@ func (s *state) decide(v game.PlayerView) game.Action {
 		if !positionalWhy(why) {
 			a = s.notPositional(a)
 		}
+		a = s.notTrashOrder(a, why)
 		// Level 7：這次棄牌會被當成 Scream / Shout Discard，我卻不是要救人：改打確定能打的牌
 		if a.Type == game.ActDiscard && s.unintendedScream(a.Slot) {
 			if slot := s.screamAvoidPlay(); slot >= 0 {
@@ -535,6 +536,10 @@ func (s *state) discard(v game.PlayerView, evs []clueEval) (game.Action, string)
 	hand := s.hands[s.me]
 	if a, why, ok := s.positionalMove(v); ok {
 		return a, why
+	}
+	// Level 14 Trash Order Chop Move：反正要棄已知垃圾，跳過幾張就能保護後面某位 chop 上必須保留的牌
+	if slot, _ := s.trashOrderChopMove(-1); slot >= 0 {
+		return game.Discard(slot), tocmWhy
 	}
 	if slot := s.trashSlot(false); slot >= 0 {
 		return game.Discard(slot), "棄已知沒用的牌"

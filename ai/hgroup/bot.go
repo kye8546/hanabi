@@ -3,7 +3,7 @@ package hgroup
 import "hanabi/game"
 
 // MaxLevel 是目前已實作的最高慣例等級。
-const MaxLevel = 13
+const MaxLevel = 14
 
 // Levels 是 H-Group 的 25 個慣例等級名稱（Levels[0] = Level 1）。
 var Levels = [...]string{
@@ -67,6 +67,7 @@ const (
 	lvHardBluff         = 13 // Hard Bluff：Bluff 和同色的 finesse + prompt 分不出來時兩種都記下，先不打
 	lvKnownBluff        = 13 // Known Bluff：Bluff Seat 的人知道自己沒有連接牌、看不出別的解釋，仍盲打 finesse position
 	lvGoodTouchBluff    = 13 // Good Touch Bluff：接得上的那張已在我手上被提示，給提示者才會這樣給——我那張就是它
+	lvTrashOrder        = 14 // Trash Order Chop Move、Shout Discard Order Chop Move：跳過左邊的已知垃圾、棄別張，後面第幾位 Chop Move
 )
 
 // knows：這個 AI 的等級已經學到從 lv 開始的技巧。

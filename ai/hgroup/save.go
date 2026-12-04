@@ -239,6 +239,10 @@ func (s *state) urgentSave(evs []clueEval, hints int, trust bool) (game.Action, 
 	if slot := s.shoutSave(hints); slot >= 0 && hints > 0 && shoutOverClue {
 		return game.Discard(slot), "Shout Discard Chop Move：不打能打的牌、棄已知垃圾，要下一位 Chop Move 他 chop 上必須保留的牌", true
 	}
+	// Level 14 Trash Order Chop Move：手上有兩張以上的已知垃圾時，棄第二張就能 Chop Move 他的 chop，不花提示
+	if slot, _ := s.trashOrderChopMove(next); slot >= 0 && hints > 0 {
+		return game.Discard(slot), tocmWhy, true
+	}
 	saves := func(e clueEval) bool {
 		return e.target == next && (e.focus == chop && (e.kind == kindPlay || e.kind == kindSave) || s.cmSave(evs, e))
 	}

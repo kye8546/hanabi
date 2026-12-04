@@ -245,7 +245,8 @@ func (s *state) detectScream(P, id int) *screamRec {
 	n := s.notes[id]
 	playable, trash := s.publicPlayable(P, id), s.hasPublicTrash(P, id)
 	switch {
-	case s.screamTrash(id) && playable:
+	case s.screamTrash(id) && playable && !(s.knows(lvTrashOrder) && s.trashSkipped(P, id)):
+		// Level 14：跳過左邊的已知垃圾是 Shout Discard Order Chop Move（叫的是更後面的人，trashOrderTarget）
 	case !n.clued && !n.cm && s.hints == 0 && playable != trash:
 	default:
 		return nil
@@ -391,6 +392,10 @@ func (s *state) stepEmergencyDiscard(t *turn) (game.Action, string, bool) {
 		}
 	}
 	if !s.screamWorthy((s.me + 1) % s.n) {
+		// Level 14 Shout Discard Order Chop Move：下一位不必救，更後面的人要棄掉必須保留的 chop——跳過已知垃圾叫他
+		if slot, p := s.trashOrderChopMove(-1); playable && slot >= 0 && p != (s.me+1)%s.n && s.screamWorthy(p) {
+			return game.Discard(slot), tocmWhy, true
+		}
 		return game.Action{}, "", false
 	}
 	switch {

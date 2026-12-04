@@ -442,8 +442,13 @@ func (s *state) apply(e game.Event) {
 		}
 		// Level 7：照他棄牌前（大家看到的）手牌判斷是不是 Scream / Shout Discard
 		var scream *screamRec
+		tocm, tocmChop := -1, -1
 		if e.Type == game.EvDiscard {
 			scream = s.detectScream(e.Player, e.Card.ID)
+			// Level 14 Trash Order Chop Move：照他棄牌前的手牌算跳過了幾張已知垃圾
+			if tocm = s.trashOrderTarget(e.Player, e.Card.ID); tocm >= 0 {
+				tocmChop = s.publicChop(tocm, nil)
+			}
 		}
 		pos := s.detectPositional(e, resp)
 		// Level 4 The Order Chop Move：要在打出前（照他打牌前的手牌）算他跳過了幾張 1
@@ -539,6 +544,9 @@ func (s *state) apply(e game.Event) {
 			if c := s.chop(ocmTarget); c >= 0 {
 				s.chopMove(ocmTarget, []int{c})
 			}
+		}
+		if tocmChop >= 0 && s.holder(tocmChop) == tocm && !s.notes[tocmChop].cm {
+			s.chopMove(tocm, []int{tocmChop})
 		}
 		if scream != nil {
 			s.scream = scream
