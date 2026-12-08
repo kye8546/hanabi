@@ -272,6 +272,15 @@ func (s *state) stomps(touched []int) bool {
 				if last := cards[len(cards)-1]; !s.notes[last].clued && slices.Contains(touched, last) {
 					return true
 				}
+				// 點到別人手上同一個牌面的另一張也一樣：盲打的人照樣會一路盲打到 layer 後面那張，點到的這張就成了重複
+				// （使用者回報 20261208-161632 t2：「3」點 AI-3 的 R3，AI-2 的 R1 是 finesse、R2 藏在 G1、W1 兩個 layer 後面；
+				// AI-1 用紅色點使用者的 R2，大家仍以為 AI-2 被 Double Finesse 了 R2，把紅色讀成 R4 / R5，AI-2 也照樣繼續盲打）
+				if slices.ContainsFunc(touched, func(id int) bool {
+					t, ok := s.see(s.me, id)
+					return ok && t == d.id && !s.notes[id].clued
+				}) {
+					return true
+				}
 			}
 		}
 		if rec.target != s.me {

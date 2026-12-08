@@ -604,6 +604,17 @@ func TestL5NoDirectClueOnCardBehindLayer(t *testing.T) {
 	}
 }
 
+func TestL5NoClueOnCopyOfCardBehindLayer(t *testing.T) {
+	// 使用者回報 20261208-161632 t2：使用者「3」點 AI-3 的 R3，AI-2 的 R1 是 finesse、R2 藏在 G1、W1 兩個 layer 後面。
+	// AI-1 用紅色點使用者 chop 上的另一張 R2，大家仍以為 AI-2 被 Double Finesse 了 R2，把紅色讀成 R4 / R5，
+	// AI-2 也照樣繼續盲打——使用者的 R2 成了重複
+	g, bots := replayCodesVariant(t, 4, game.NoVariant, 1796717792383042000, 14, "h33")
+	a := step(t, g, bots)
+	if a.Type == game.ActHint && a.Target == 0 && a.Hint.Kind == game.HintColor && a.Hint.Color == game.Red {
+		t.Fatalf("AI-1 不該用紅色點使用者的 R2：%+v（%s）", a, bots[1].Why())
+	}
+}
+
 func TestL5LayeredPromptKeepsOtherClued(t *testing.T) {
 	// 使用者回報 20261117-181940 t44：Cathy 被「4」點到兩張（slot 1 是 w4、slot 5 是 r4，提示資訊只剩 r4 / w4），
 	// Bob 紅色點 Alice 的 r5（Alice 已知的 r3 接上）要 prompt Cathy 的 r4。Cathy 分不出 slot 1 是 r4，還是能打的 w4
