@@ -115,7 +115,7 @@ func (s *state) interpret(giver, R int, h game.Hint, touched []int) interp {
 	if !push {
 		it.anySave = s.anySaveStall(giver, R, touched, &it)
 	}
-	// Level 12 The Stale 1's Clue：照順序會先打的那張 1 是壞的（已知垃圾），焦點是下一張
+	// Level 12 The Stale 1's Clue：最舊（最右邊）的那張 1 是壞的（已知垃圾），焦點是照順序的下一張
 	pendingTouched := touched
 	if bad, next, ok := s.stale1s(giver, R, h, &it, fresh); ok && !push {
 		it.trashNew, it.staleBad = append(it.trashNew, bad), []int{bad}

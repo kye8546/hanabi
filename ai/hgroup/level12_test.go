@@ -206,3 +206,18 @@ func TestL12FocusInversionDespiteSaveReading(t *testing.T) {
 		t.Fatalf("AI-1 不該盲打（Focus Inversion：焦點是 AI-3 的 R2），卻 %+v（%s）", a, bots[1].Why())
 	}
 }
+
+// 使用者回報 20261209-174635 t15：AI-3 棄牌結束 Early Game，使用者接著用「1」點 AI-2 slot 1 新抽的 G1 與 slot 3 起手的 Y1
+// （Y1 已打出）。壞的是最舊（最右邊）的那張（原文：「the oldest (rightmost) 1 is bad」），不是照 Fresh 1's 會先打的 slot 1；
+// 以前 AI-2 把 slot 1 當成壞的，打出 slot 3 的 Y1 而打錯。
+func TestL12Stale1sOldestIsBad(t *testing.T) {
+	g, bots := replayCodesVariant(t, 4, game.NoVariant, 1796809595927015000, 14, "h1Y p2 h0W h0Y p3 h25 p1 h1W p3 p2 h3R d4 h21 p1")
+	g1 := g.Hands[2][0].Card.ID
+	a := step(t, g, bots)
+	if a.Type == game.ActPlay && a.Slot == 2 {
+		t.Fatalf("AI-2 不該打出 slot 3 的 Y1（%s）", bots[2].Why())
+	}
+	if n := bots[2].s.notes[g1]; n.bad {
+		t.Errorf("slot 1 的 G1 不是壞的（%s）", bots[2].Why())
+	}
+}

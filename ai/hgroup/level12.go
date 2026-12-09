@@ -57,15 +57,24 @@ func (s *state) focusInverted(giver, R int, h game.Hint, it *interp, fresh []int
 
 // stale1s：Level 12 The Stale 1's Clue。有人棄牌結束 Early Game（還有提示可給，表示沒有該給的 play / save clue——
 // Early Game 必須先給完），下一位緊接著用「1」點到另一位的兩張以上的新 1：都是好的話棄牌的人必須先給，所以其中有壞的。
-// 照慣例是照順序會先打的那張（Level 3 的順序；原文：「the oldest (rightmost) 1 is bad, because that would be the one that she
-// would ordinarily play first」），回傳它與下一張（新的焦點）。棄牌的人就是接收者時他看不到自己的牌，不這樣推論。
+// 照慣例是最舊（最右邊）的那張（原文：「the oldest (rightmost) 1 is bad, because that would be the one that she
+// would ordinarily play first」），回傳它與照 Level 3 順序扣掉它之後的第一張（新的焦點）。棄牌的人就是接收者時他看不到自己的牌，不這樣推論。
 func (s *state) stale1s(giver, R int, h game.Hint, it *interp, fresh []int) (bad, next int, ok bool) {
 	e := s.earlyEnd
 	if !s.knows(lvStale1s) || e == nil || e.player == R || e.hints <= 0 || h.Kind != game.HintRank || h.Rank != 1 || len(fresh) < 2 {
 		return -1, -1, false
 	}
-	order := s.onesOrder(R, fresh)
-	return order[0], order[1], true
+	// 壞的是最舊（最右邊）的那張，照原文字面；點到新抽的 1 時它不是照 Fresh 1's 順序會先打的那張
+	// （使用者回報 20261209-174635 t15：使用者「1」點 AI-2 slot 1 新抽的 G1 與 slot 3 起手的 Y1（Y1 已打出），
+	// 以前照順序把 slot 1 當成壞的，焦點變成 slot 3，AI-2 打錯 Y1）。
+	h0 := s.hands[R]
+	bad = slices.MaxFunc(fresh, func(a, b int) int { return slices.Index(h0, a) - slices.Index(h0, b) })
+	for _, id := range s.onesOrder(R, fresh) {
+		if id != bad {
+			return bad, id, true
+		}
+	}
+	return -1, -1, false
 }
 
 // onesOrder：Level 3 Playing Multiple 1's 的順序——chop > 新抽的 1 由左而右 > 起手牌的 1 由右而左。
