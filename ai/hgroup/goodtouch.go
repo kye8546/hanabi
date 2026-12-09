@@ -235,6 +235,17 @@ func (s *state) gottenAs(obs, giver int, i ident, exclude int) bool {
 			}
 		}
 	}
+	// 我手上的已提示牌 obs 和給提示者都看得到：我的 k 張已提示的牌合起來只可能是 k 種牌面時，這 k 種都在我手上
+	// （myCluedCertain），單張不確定也一樣是已被拿到的牌。使用者回報 20261209-100752 t7：使用者「1」點 AI-2 的 R1，
+	// AI-3 被「1」點到的兩張合起來是 G1、W1，AI-3 以前以為 AI-2 會讀成 R1、G1 或 W1，認不出 AI-2 棄掉 R1 是
+	// Reverse Trash Finesse（AI-3 的 finesse position 就是 R1），t24 把它當 R2 盲打錯。
+	// 我看得到 exclude 實際就是 i 時不算：那是我的牌和它重複，照 Level 3 Fix Clue 預設自己的牌是好的
+	// （TestL3AssumeOwnCardsGoodUntilShownOtherwise），不拿自己的推論說接收者不會那樣讀。
+	if obs != s.me && giver != s.me && !slices.Contains(s.hands[s.me], exclude) && s.myCluedCertain().has(i) {
+		if t, ok := s.see(s.me, exclude); !ok || t != i {
+			return true
+		}
+	}
 	return false
 }
 

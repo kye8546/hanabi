@@ -302,3 +302,14 @@ func TestL14GiveNoReverseTrash(t *testing.T) {
 		t.Fatalf("Alice 不該提示 Bob 的 r2（%+v，%s）", a, bots[0].Why())
 	}
 }
+
+// 使用者回報 20261209-100752 t7：使用者「1」點 AI-2 的 R1，AI-3 的 finesse position 也是 R1，AI-2 棄掉焦點
+// （Reverse Trash Finesse / Gentleman's Discard）。AI-3 被「1」點到的兩張合起來是 G1、W1，AI-2 看得到，只會讀成 R1；
+// AI-3 以前以為 AI-2 也可能讀成 G1 / W1，不接這張 R1，t24 把它當 R2 盲打錯。
+func TestL14ReverseTrashSeesMyCluedPair(t *testing.T) {
+	g, bots := replayCodesVariant(t, 4, game.NoVariant, 1796782072679034000, 14, "h31 h2Y p1 p1 h21 h2W d1")
+	a := step(t, g, bots)
+	if a.Type != game.ActPlay || a.Slot != 0 {
+		t.Fatalf("AI-3 該盲打 finesse position 上的 R1：%+v（%s）", a, bots[3].Why())
+	}
+}
