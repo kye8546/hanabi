@@ -501,12 +501,25 @@ func (s *state) stallTier(evs []clueEval) (game.Action, int) {
 		}
 		return 3
 	}
+	// 同級時的優先順序：數字「5」的 5 Stall（Stall Table 優先度 2）> 其他只是救下來的提示（Locked Hand Save / 8 Clue Save，
+	// 優先度 4，也是 kindStall）> 其他
+	prec := func(e clueEval) int {
+		switch {
+		case e.kind == kindStall && e.act.Hint.Kind == game.HintRank && e.act.Hint.Rank == 5:
+			return 2
+		case e.kind == kindStall:
+			return 1
+		}
+		return 0
+	}
 	var b clueEval
 	bt := -1
 	for _, e := range evs {
 		// 同一級時：違反 Good Touch 少的優先，再來是 5 Stall（Level 9 Stall Table 最先列的拖延；使用者回報 20261110-122845 t22：
-		// 鎖手的 AI-1 用「3」點 AI-3 chop 上的 G3，而不是 5 Stall 他的 R5。改成一律比分數時 2 人局 -0.05–0.11）
-		if t := tier(e); t > bt || (t == bt && (e.bad < b.bad || e.bad == b.bad && e.kind == kindStall && b.kind != kindStall)) {
+		// 鎖手的 AI-1 用「3」點 AI-3 chop 上的 G3，而不是 5 Stall 他的 R5。改成一律比分數時 2 人局 -0.05–0.11）。
+		// 8 Clue Save 也算 kindStall，要排在「5」的 5 Stall 後面（使用者回報 20261210-114831 t28：提示滿 8，
+		// AI-3 用紅色 8 Clue Save 使用者 slot 3 的 R5，而不是用「5」5 Stall slot 2、3 的 Y5、R5）
+		if t := tier(e); t > bt || (t == bt && (e.bad < b.bad || e.bad == b.bad && prec(e) > prec(b))) {
 			b, bt = e, t
 		}
 	}

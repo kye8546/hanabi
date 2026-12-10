@@ -305,3 +305,13 @@ func TestDDANotWhenGiverHasPresumedPlayable(t *testing.T) {
 		t.Fatalf("AI-3 該盲打 finesse position 的 Y1，卻 %+v（%s）", a, bots[3].Why())
 	}
 }
+
+func TestL9FiveStallOverEightClueSave(t *testing.T) {
+	// Stall Table：5 Stall（優先度 2）先於 8 Clue Save（優先度 4）。使用者回報 20261210-114831 t28：提示滿 8，
+	// 使用者 slot 2、3 是 Y5、R5（都不在 chop 上），AI-3 用紅色 8 Clue Save R5，應該給「5」
+	g, bots := replayCodesVariant(t, 4, game.NoVariant, 1796874511690765000, 14,
+		"h1W p3 h0W p1 p4 h31 d4 p1 h13 h04 p1 p3 d3 h3W p2 p2 h31 p2 h1W p1 p4 p1 d4 d2 d4 d2 d4")
+	if a := step(t, g, bots); a != game.HintRankTo(0, 5) {
+		t.Fatalf("AI-3 該用「5」5 Stall 使用者：%+v（%s）", a, bots[3].Why())
+	}
+}
