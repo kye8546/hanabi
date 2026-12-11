@@ -176,7 +176,7 @@ func (s *state) interpret(giver, R int, h game.Hint, touched []int) interp {
 		cs := s.playCands(R, giver, R, it.focus, base)
 		if it.anySave {
 			// 拖延時的救牌：只有直接能打的牌面才可能是 play clue，不會有人照它盲打
-			cs = slices.DeleteFunc(cs, func(c cand) bool { return len(c.deps) > 0 })
+			cs = slices.DeleteFunc(cs, func(c cand) bool { return len(c.deps) > 0 && !s.normalSaveFirst(&it, h, c.id) })
 		}
 		if maySave {
 			cs = append(cs, s.saveCands(R, giver, R, &it, h, base)...)
@@ -386,7 +386,7 @@ func (s *state) saveCands(obs, giver, R int, it *interp, h game.Hint, base idSet
 		}
 		ok := false
 		switch {
-		case it.anySave:
+		case it.anySave && !s.normalSaveFirst(it, h, t):
 			ok = true
 		case t.color() == game.Black && h.Kind == game.HintColor && (t.rank() == 2 || t.rank() == game.MaxRank):
 			ok = s.blackColorSave(it)

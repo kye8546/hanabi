@@ -132,16 +132,17 @@ func TestL9AnxietyPlay(t *testing.T) {
 }
 
 func TestL9LockedHandSave(t *testing.T) {
-	// 原文 Locked Hand Save：鎖手的 Bob 用紅色點到 Cathy chop 上的 r2（不是 critical），Alice 的 finesse position 是 r1。
-	// Lv8 讀成 finesse Alice 的 r1；Lv9 只是救下 Cathy 的 chop，Alice 不盲打
+	// 原文 Locked Hand Save：鎖手的 Bob 用紅色點到 Cathy chop 上的 r3（不是 critical），Alice 的 finesse position 是 r1、r2。
+	// Lv8 讀成 Double Finesse Alice 的 r1、r2；Lv9 只是救下 Cathy 的 chop，Alice 不盲打。
+	// （chop 上是 2 時不行：2 能用「2」做優先度 1 的 2 Save，用顏色點它不是 Locked Hand Save，見 TestL9ColorOnChopTwoIsNotLockedHandSave）
 	for _, lv := range []int{8, 9} {
-		g, bots := scenarioAt(t, lv, "", "r1 y4 b4 w4 g3", "g5 y5 b5 w5 r5", "y4 b4 w4 g4 r2")
+		g, bots := scenarioAt(t, lv, "", "r1 r2 b4 w4 g3", "g5 y5 b5 w5 r5", "y4 b4 w4 g4 r3")
 		for slot := range 5 {
 			known(t, g, bots, 1, slot, []string{"g5", "y5", "b5", "w5", "r5"}[slot])
 		}
 		g.Hints, g.Current = 5, 1
 		force(t, g, game.HintColorTo(2, game.Red))
-		force(t, g, game.HintRankTo(0, 4)) // Cathy 給個無關的提示
+		force(t, g, game.Discard(3)) // Cathy 棄掉新的 chop（g4）
 		if a := step(t, g, bots); (a == game.Play(0)) != (lv < 9) {
 			t.Errorf("Lv%d：Alice 盲打 = %v（%+v）", lv, a == game.Play(0), a)
 		}
@@ -313,5 +314,14 @@ func TestL9FiveStallOverEightClueSave(t *testing.T) {
 		"h1W p3 h0W p1 p4 h31 d4 p1 h13 h04 p1 p3 d3 h3W p2 p2 h31 p2 h1W p1 p4 p1 d4 d2 d4 d2 d4")
 	if a := step(t, g, bots); a != game.HintRankTo(0, 5) {
 		t.Fatalf("AI-3 該用「5」5 Stall 使用者：%+v（%s）", a, bots[3].Why())
+	}
+}
+
+func TestL9ColorOnChopTwoIsNotLockedHandSave(t *testing.T) {
+	// Stall Table：chop 上的 2 能用「2」做 2 Save（優先度 1），鎖手的人用顏色點它就不是 Locked Hand Save（優先度 4），
+	// 照 play clue 讀。使用者回報 20261210-173224 t17：使用者鎖手，綠色點 AI-2 chop 上的 G2、要 Reverse Finesse AI-3 的 G1
+	g, bots := replayCodesVariant(t, 4, game.NoVariant, 1796895144672145000, 14, "h2W h3Y p4 p2 h2Y h0R p1 p3 h1W p3 h05 p2 h1Y d3 p2 h0W h2G p4 p4")
+	if a := step(t, g, bots); a != game.Play(0) {
+		t.Fatalf("AI-3 該盲打 finesse position 上的 G1：%+v（%s）", a, bots[3].Why())
 	}
 }

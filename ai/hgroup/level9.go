@@ -175,6 +175,24 @@ func (s *state) anySaveStall(giver, R int, touched []int, it *interp) bool {
 	return s.stallValid(giver)
 }
 
+// normalSaveFirst（Level 9 Stall Table 的優先順序）：拖延時的 Locked Hand Save / 8 Clue Save 是優先度 4，chop 上的 t 能用
+// 優先度 1 的一般 save clue 救（2 Save、5 Save 都要用數字；Black 的黑 2 也是）時，給提示者不會改用顏色做優先度 4 的救牌——
+// 用顏色點到 chop 上的 t 就不是拖延的救牌，照一般的 play clue 讀（連 finesse 都算）。critical 的非黑 2 用顏色救本來就是
+// 一般的 save clue，不受影響。使用者回報 20261210-173224 t17：使用者鎖手，綠色點 AI-2 chop 上的 G2、要 Reverse Finesse
+// AI-3 的 G1，AI-3 以前讀成 Locked Hand Save 而不盲打；使用者的理由：要救 2 就會給「2」。
+func (s *state) normalSaveFirst(it *interp, h game.Hint, t ident) bool {
+	if !it.chopFocus || h.Kind != game.HintColor {
+		return false
+	}
+	switch t.rank() {
+	case game.MaxRank:
+		return true
+	case 2:
+		return !s.critical(t) || t.color() == game.Black
+	}
+	return false
+}
+
 // anxietySlot（Level 9 The Anxiety Play）：鎖手的 p 在提示 0 個時要打的牌——最可能能打的那張（筆記扣掉沒用的牌面後，
 // 能打的牌面所佔的比例），一樣時打最左邊的（Leftmost Playable Principle）。都不可能能打時回傳 -1（他只能棄牌）。
 // 原文：刻意讓鎖手的人停在 0 個提示，就表示他有一張牌能打。
