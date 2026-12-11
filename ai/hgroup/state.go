@@ -90,6 +90,7 @@ type clueRec struct {
 	anySave      bool  // Level 9 Locked Hand Save / 8 Clue Save：焦點只是被救下，不是 play clue
 	push         bool  // Level 14 Trash Push：焦點是被推出來的牌（沒被點到，接收者盲打）
 	fillIn       bool  // 只點到已提示牌、照拖延解讀的提示（Level 7 被 Scream 叫到、Level 9 Fill-In Clue）：不是 play clue
+	readAs       idSet // 提示當下沒有 save 解讀、不需要連接牌的解讀只有一種時，那個牌面（clueReadsAs；之後各家私下的修剪不算）
 	stall        bool  // Level 14：給提示者這一手在 Stall Table 嚴重度 2 以上的拖延情況（stallClue），照拖延解讀，不是 Trash Finesse
 }
 

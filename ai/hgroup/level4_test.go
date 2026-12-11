@@ -324,20 +324,21 @@ func TestL4FinessedOneIsNotOrderChopMove(t *testing.T) {
 	}
 }
 
-func TestL4TrashChopMoveOnlyOnCommonKnowledge(t *testing.T) {
-	// Bob 的 w4 只被提示過白色（大家只知道是白色）。Alice 給 Cathy「4」點到另一張 w4：其他 4 都打出了，
-	// Cathy 看得到 Bob 那張就是 w4，私下推得出自己這張是重複的垃圾；但 Bob 看不到自己的牌，會當成 w4 的 play clue。
-	// Trash Chop Move 只能靠大家都知道的資訊，所以不是 Trash Chop Move
+func TestL4TrashChopMoveOnReadClue(t *testing.T) {
+	// Bob 的 w4 只被提示過白色，但那是 play clue、唯一的直接解讀是 w4（白色煙火到 3），大家照 Good Touch 都記成 w4
+	// （Bob 自己也是）。Alice 給 Cathy「4」點到另一張 w4：其他 4 都打出了，大家都知道它是重複的垃圾——Trash Chop Move，
+	// 三家都要 Chop Move Cathy w4 右邊那張（clueReadsAs）。以前只認提示本身確定是 w4 的牌，這裡不算 Trash Chop Move。
+	// 使用者回報 20261211-150611 t37 的 Trash Push 是同一件事
 	g, bots := scenarioAt(t, 4, "r4 y4 g4 b4 w3", "g2 y2 b2 r2 g3", "y3 w4 b3 r3 g3", "y2 r2 w4 b3 g2")
 	g.Hints = 6
 	force(t, g, game.HintColorTo(1, game.White))
 	force(t, g, game.Discard(4)) // Bob
 	force(t, g, game.Discard(4)) // Cathy
 	force(t, g, game.HintRankTo(2, 4))
-	for _, p := range []int{1, 2} {
+	for p := range 3 {
 		bots[p].Act(g.View(p))
-		if cmOf(bots[p], g, 2, 3) || cmOf(bots[p], g, 2, 4) {
-			t.Errorf("座位 %d 把 Cathy 的牌記成 Chop Moved，但這不是大家都看得出的 Trash Chop Move", p)
+		if !cmOf(bots[p], g, 2, 4) {
+			t.Errorf("座位 %d 沒把 Cathy 的 slot 5 記成 Chop Moved（Trash Chop Move）", p)
 		}
 	}
 }

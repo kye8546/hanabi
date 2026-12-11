@@ -511,6 +511,17 @@ func (s *state) onClue(e game.Event) {
 	rec := &clueRec{giver: e.Player, target: R, focus: it.focus, cands: it.cands, fallback: it.fallback,
 		fpAt: fpAt, changed: []int{it.focus}, chop: it.chopFocus, fresh: it.newCards, seq: s.seq, saveView: it.saveView, free: it.free, hint: e.Hint, anySave: it.anySave,
 		stall: s.knows(lvTrashFinesse) && s.stallClue(e.Player), fillIn: it.fillIn}
+	if !it.anySave && it.cmKind != cmPush && !slices.ContainsFunc(it.cands, func(c cand) bool { return c.save }) {
+		var direct idSet
+		for _, c := range it.cands {
+			if len(c.deps) == 0 {
+				direct |= setOf(c.id)
+			}
+		}
+		if _, ok := direct.single(); ok {
+			rec.readAs = direct
+		}
+	}
 	var u idSet
 	for _, c := range it.cands {
 		u |= 1 << c.id

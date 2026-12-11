@@ -313,3 +313,13 @@ func TestL14ReverseTrashSeesMyCluedPair(t *testing.T) {
 		t.Fatalf("AI-3 該盲打 finesse position 上的 R1：%+v（%s）", a, bots[3].Why())
 	}
 }
+
+func TestL14TrashPushDuplicateOfReadClue(t *testing.T) {
+	// 使用者回報 20261211-150611 t37：其他 3 都打出了，只剩 W3——AI-1 被白色點到的牌是那個 play clue 唯一的直接解讀 W3，
+	// 大家照 Good Touch 都記成 W3。使用者用「3」點 AI-3 chop 上的 Y3 就是點 chop 上的垃圾：Trash Push，
+	// AI-3 要盲打新的 chop（slot 3 的 Y4）。以前只認提示本身確定是 W3 的牌，AI-3 不當成垃圾，t40 棄掉 Y3
+	g, bots := replayCodes(t, 4, 1796972771952896000, 14, "h31 h32 h1Y p4 h25 p3 h03 p4 p2 h0W h3R p1 h1R p2 d4 p4 h2B p1 p1 p4 p1 d4 h0R d4 p3 h2G p1 d4 p4 d4 h1W h14 d3 h2W p1 d4 h33 p3 p4")
+	if a := bots[3].Act(g.View(3)); a != game.Play(2) {
+		t.Errorf("AI-3 應盲打被推出來的 slot 3（Trash Push），卻做了 %+v（%s）", a, bots[3].Why())
+	}
+}

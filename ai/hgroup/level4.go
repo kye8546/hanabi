@@ -116,6 +116,28 @@ func (s *state) knownElsewhere(i ident, y int) bool {
 			if t, ok := s.notes[id].explicit.single(); ok && t == i {
 				return true
 			}
+			if s.clueReadsAs(id, i) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// clueReadsAs：已提示牌 id 是某個 play clue 的焦點，提示當下那個提示沒有 save 解讀、不需要連接牌的解讀只有 i
+// （clueRec.readAs；之後各家依自己看得到的牌修剪的解讀不一致，不看）、提示資訊也容許 i、i 還有用——
+// 大家照 Good Touch 都把它記成 i，也算 accounted for。只因為其他牌面都打出了才剩下 i 的牌
+// （例如紅色的 R3 在 R3、R4 打出後只剩 R5）可能是持有者不知道的重複，不算；save clue 的解讀（「5」救下的可能是任何 5）也不算。
+// 使用者回報 20261211-150611 t37：AI-1 被白色點到的是白色 play clue 唯一的直接解讀 W3，使用者用「3」點 AI-3 chop 上的 Y3
+// （其他 3 都打出了）是 Trash Push，AI-3 以前因為提示本身還容許 W3 而不當成垃圾，沒盲打新的 chop（Y4）。
+func (s *state) clueReadsAs(id int, i ident) bool {
+	n := s.notes[id]
+	if !n.clued || n.bad || !n.explicit.has(i) || s.trash(i) {
+		return false
+	}
+	for k := len(s.recs) - 1; k >= 0; k-- {
+		if rec := s.recs[k]; rec.focus == id {
+			return rec.readAs == setOf(i) && !rec.bluff && len(rec.cands) > 0
 		}
 	}
 	return false
