@@ -312,8 +312,8 @@ func (s *state) resolvesViaOwn(R, focus int) bool {
 // 它本來就會被打出去，不會擋住 t 的 prompt（使用者的例子：紅色點到 slot 1、2，slot 1 被記成 r1；再一次紅色時
 // r2 的 prompt 會落在 slot 2，是 Tempo Clue Chop Move）。只看直接解讀：「也許有人被 finesse」的解讀各家不同（同 publicPoss）。
 // 需要連接牌的解讀就算是 t 也不算（使用者回報 20261110-094805 t15：紅色點使用者的 R2、R3，slot 1 還留著「R3，finesse 某人的 R2」，
-// AI-2 再用「3」點 slot 2，以前因此算成有價值、不 Chop Move）；直接解讀可能是 t 時照樣擋住——真的有人 prompt t 會落在它身上
-// （例如綠色焦點可能是 G1 或彩虹的 M3，「1」再點另一張綠牌是有價值的）。
+// AI-2 再用「3」點 slot 2，以前因此算成有價值、不 Chop Move）；直接解讀可能是 t、又有要 finesse 的解讀時照樣擋住——它不一定
+// 會被打出，真的有人 prompt t 會落在它身上（例如綠色焦點可能是 G1 或要 finesse 的彩虹 M3，「1」再點另一張綠牌是有價值的）。
 // 只靠 prompt 的解讀（delayed play clue；接在別處已被拿到、大家都知道是那張的牌後面、不需要連接牌的也是）也算本來就會打：使用者回報 20261124-114454 t10：你 slot 1 的「3」大家都記成 W3、
 // 等 prompt AI-3 的 W2，AI-1 用藍色點 slot 2 的 B3，以前因為 slot 1 的提示資訊容許 B3 而算成有價值，沒 Chop Move。
 func (s *state) playsAnyway(id int, t ident) bool {
@@ -323,30 +323,53 @@ func (s *state) playsAnyway(id int, t ident) bool {
 			continue
 		}
 		direct := 0
+		finesse, isT := false, false
 		for _, c := range rec.cands {
 			if c.save {
 				return false
 			}
 			if slices.ContainsFunc(c.deps, func(d dep) bool { return d.finesse }) {
+				finesse = true
 				continue
 			}
 			// 只靠 prompt 的 delayed play clue（被 prompt 的是大家都知道的已提示牌）也一樣：那些牌打出後它就會被打出
 			if c.id == t {
-				return false
+				isT = true
 			}
 			// 不需要連接牌、還不能打的直接解讀：接在別人已被拿到的牌後面的 delayed play clue，中間缺的牌都已在別處、
 			// 大家都知道是那張時也一樣本來就會打（使用者回報 20261203-114250 t10：你藍色點 AI-3 的 B3、B4，B3 等 AI-2 被藍色
 			// 點到的 B2；AI-1 用「4」點 B4，以前因為 B3 那張的提示資訊容許 B4、又還不能打而算成有價值，AI-3 沒 Chop Move）
+			// 中間缺的牌可能是某張大家都知道現在能打的已提示牌也一樣：它一定會被打出，是那張這個解讀就能打，不是的話
+			// 這個解讀就不成立、只剩其他解讀（使用者回報 20261211-100810 t6：slot 1 的 G2 讀法等 AI-2 被「1」點到、
+			// 大家都知道能打的「Y1、G1 或 W1」）
 			if len(c.deps) == 0 && !s.playableNow(c.id) {
 				for r := s.stacks[c.id.color()] + 1; r < c.id.rank(); r++ {
-					if !s.publicElsewhere(identOf(c.id.color(), r), id) {
+					if m := identOf(c.id.color(), r); !s.publicElsewhere(m, id) && !s.knownPlayableMaybe(m, id) {
 						return false
 					}
 				}
 			}
 			direct++
 		}
+		// 某個解讀就是 t 時，只有它一定會被打出（沒有要 finesse 的解讀）才不擋：照哪種讀法它都會被打出去，之後 t 的 prompt
+		// 就輪得到別張（使用者回報 20261211-100810 t6：AI-3 slot 1 的「2」是「R2 或 G2」（G2 等 AI-2 被「1」點到的牌），
+		// AI-1 用紅色點 slot 2 的 R2，slot 1 不管是哪張，AI-2 打出那張 1 後一定會打出，紅色只讓 R2 早一點確定，是 TCCM）
+		if isT && finesse {
+			return false
+		}
 		return direct > 0
+	}
+	return false
+}
+
+// knownPlayableMaybe：除了 except，有已提示、大家都知道現在就能打（publicKnown）、可能是 m 的牌。
+func (s *state) knownPlayableMaybe(m ident, except int) bool {
+	for _, h := range s.hands {
+		for _, y := range h {
+			if y != except && s.notes[y].clued && s.publicKnown(y) && s.publicPoss(y).has(m) {
+				return true
+			}
+		}
 	}
 	return false
 }

@@ -395,3 +395,16 @@ func TestLockedTempoHolderAlreadyKnows(t *testing.T) {
 		t.Errorf("AI-3 早知道兩張 5 都能打，提示不是 play clue：%+v（%s）", a, bots[2].Why())
 	}
 }
+
+func TestL6TempoBehindSurePlay(t *testing.T) {
+	// 使用者回報 20261211-100810 t6：AI-3 slot 1 的「2」是「R2 或 G2」（G2 等 AI-2 被「1」點到、大家都知道能打的牌），
+	// AI-1 用紅色點 slot 2 的 R2。slot 1 不管是哪張都一定會被打出，紅色只讓 R2 早一點確定，是 TCCM：大家都 Chop Move AI-3 的 chop
+	g, bots := replayCodesVariant(t, 4, game.NoVariant, 1796954890838217000, 14, "h21 h32 p4 h0B p3 h3R")
+	chop := g.Hands[3][3].Card.ID
+	for p := range 4 {
+		bots[p].Observe(g.View(p))
+		if !bots[p].s.notes[chop].cm {
+			t.Errorf("P%d 沒把 AI-3 chop 上的牌記成 Chop Move", p)
+		}
+	}
+}
