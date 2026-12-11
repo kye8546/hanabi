@@ -403,6 +403,7 @@ func (s *state) applyBluff(rec *clueRec, targets idSet, assigns map[ident][]dep)
 		rec.cands = append(rec.cands, cand{id: t})
 	}
 	n := s.notes[rec.focus]
+	defer func() { s.refreshSideCards(rec, targets) }()
 	n.willPlay = true
 	truth, see := s.see(s.me, rec.focus)
 	if see && !targets.has(truth) {
@@ -433,6 +434,29 @@ func (s *state) applyBluff(rec *clueRec, targets idSet, assigns map[ident][]dep)
 	}
 	if p := n.explicit & targets; p != 0 {
 		n.poss = p
+	}
+}
+
+// refreshSideCards：焦點的讀法改成 Bluff（目標 targets）後，這個提示一起點到的新牌補回 Bluff 目標裡的牌面——
+// 提示當下焦點看起來確定是某張（例如接已提示牌的 delayed play clue），Good Touch「不會和焦點重複」排除了它；
+// 改成 Bluff 後焦點不確定，那個牌面就可能是一起點到的牌（焦點確定時照舊排除；只補回提示資訊容許、還有用、
+// 別處沒被拿到的牌面，其他推論不動）。
+// 使用者回報 20261211-164353：t7 AI-2 用「3」點 AI-1 chop 上的 B3 與 slot 2 的 Y3，AI-1 起初讀成接 AI-3 已提示 Y2 的 Y3，
+// slot 2 就排除了 Y3；t8 AI-3 盲打出 B1、改讀成 Bluff 後仍記成 G3 / B3，B3 打出後是 G3，t28 G3 打出後當成垃圾在 t30 棄掉。
+func (s *state) refreshSideCards(rec *clueRec, targets idSet) {
+	if f, ok := s.notes[rec.focus].poss.single(); ok {
+		targets &^= setOf(f)
+	}
+	for _, id := range rec.fresh {
+		n := s.notes[id]
+		if id == rec.focus || !s.live(id) || n.cm {
+			continue
+		}
+		for _, i := range (n.explicit & targets & s.freshUseful(rec.target, rec.giver, id)).list() {
+			if !s.trash(i) {
+				n.poss |= setOf(i)
+			}
+		}
 	}
 }
 

@@ -403,3 +403,13 @@ func TestPassedFinesseNotBluff(t *testing.T) {
 		t.Fatalf("AI-1 的綠牌應該確定是 G1，筆記是 %v", n.poss.list())
 	}
 }
+
+func TestL11BluffRefreshesSideCards(t *testing.T) {
+	// 使用者回報 20261211-164353：t7 AI-2 用「3」點 AI-1 chop 上的 B3 與 slot 2 的 Y3。AI-1 起初讀成接 AI-3 已提示 Y2 的 Y3，
+	// 非焦點的 slot 2 依 Good Touch 排除了 Y3；t8 AI-3 盲打出 B1，改讀成 Bluff（焦點 Y3 / G3 / B3）後，slot 2 要補回 Y3。
+	// 以前一直記成 G3 / B3，B3 打出後是 G3，t28 G3 打出後當成垃圾在 t30 棄掉
+	g, bots := replayCodes(t, 4, 1796978633954692000, 14, "h1R p4 h0Y h0W p4 h3Y h13 p1 p3 h2W p4 p4 h21 h32 p4 p4 d3 h0B d3 h25 p2 p4 d2 h0R d3 p4 h3G p2 p2")
+	if a := bots[1].Act(g.View(1)); a != game.Play(3) {
+		t.Errorf("AI-1 應打出確定是 Y3 的 slot 4，卻做了 %+v（%s）", a, bots[1].Why())
+	}
+}
