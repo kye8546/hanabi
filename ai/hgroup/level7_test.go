@@ -333,3 +333,28 @@ func TestL7ScreamWhenP3ChopClueKnownPlayable(t *testing.T) {
 		}
 	}
 }
+
+// 使用者回報 20261211-120052 t26：t1 藍色點到 AI-1 的 B1 和另一張藍牌，t20 AI-3 再用藍色點那張（Tempo Clue）、finesse 使用者的 B2，
+// t21 使用者盲打出 B2，之後大家都輪過沒再盲打——大家都知道 AI-1 的藍牌是 B3。提示 0 個、AI-2 的 chop 是 Y5，他沒牌可打，
+// AI-1 該 Scream Discard，AI-2 給提示、大家把 Y5 記成被 Chop Move。以前 Tempo Clue 的焦點、焦點接在盲打出的連接牌後面都不算大家知道。
+func TestL7ScreamWithTempoFinesseResolved(t *testing.T) {
+	const seed = 1796961652450986000
+	codes := "h1B p4 h01 h1R p3 h3Y h3G p4 p4 h2G h1W p4 p3 p2 p1 h05 d3 p4 d4 h1B p1 h2R p2 d3 h2W"
+	g, bots := replayCodesVariant(t, 4, game.NoVariant, seed, 14, codes)
+	a := bots[1].Act(g.View(1))
+	if a.Type != game.ActDiscard || g.Hands[1][a.Slot].Card.ID != bots[1].s.chop(1) {
+		t.Fatalf("AI-1 該棄 chop（Scream Discard），卻 %v（%s）", a, bots[1].Why())
+	}
+	g, bots = replayCodesVariant(t, 4, game.NoVariant, seed, 14, codes+" d3")
+	y5 := g.Hands[2][3].Card.ID
+	if a := bots[2].Act(g.View(2)); a.Type != game.ActHint {
+		t.Fatalf("AI-2 被 Scream 叫到，該給提示，卻 %v（%s）", a, bots[2].Why())
+	}
+	g, bots = replayCodesVariant(t, 4, game.NoVariant, seed, 14, codes+" d3 h14")
+	for p := range 4 {
+		bots[p].Observe(g.View(p))
+		if !bots[p].s.notes[y5].cm {
+			t.Errorf("P%d 沒把 AI-2 chop 上的 Y5 記成被 Chop Move", p)
+		}
+	}
+}

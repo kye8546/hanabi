@@ -11,6 +11,7 @@ type interp struct {
 	receiver  int
 	focus     int
 	tempo     bool // 沒有點到任何新牌（Tempo Clue）
+	fillIn    bool // 照拖延解讀的 Tempo Clue（Level 7 被 Scream 叫到、Level 9 Fill-In Clue）：不是 play clue
 	chopFocus bool
 	newCards  []int
 	explicit  map[int]idSet // 接收者每張手牌在提示後的 explicit 資訊
@@ -233,9 +234,9 @@ func (s *state) interpret(giver, R int, h game.Hint, touched []int) interp {
 	connectsDep := func(d dep) bool { return d.finesse || !slices.Contains(touched, d.card) }
 	ex0 := s.clueEx
 	s.clueEx = it.explicit
-	fillIn := it.tempo && (s.screamed(giver) || s.knows(lvStall) && s.stallSeverity(giver) >= 2 && s.stallValid(giver))
+	it.fillIn = it.tempo && (s.screamed(giver) || s.knows(lvStall) && s.stallSeverity(giver) >= 2 && s.stallValid(giver))
 	s.clueEx = ex0
-	if fillIn {
+	if it.fillIn {
 		connects := func(c cand) bool { return slices.ContainsFunc(c.deps, connectsDep) }
 		it.cands = slices.DeleteFunc(it.cands, connects)
 		it.fallback = slices.DeleteFunc(it.fallback, connects)
@@ -267,7 +268,7 @@ func (s *state) interpret(giver, R int, h game.Hint, touched []int) interp {
 		if push && !s.pushDeps(giver, R, t, it.plan) {
 			it.plan, it.planOK = nil, false
 		}
-		if fillIn && (!it.planOK || slices.ContainsFunc(it.plan, connectsDep)) {
+		if it.fillIn && (!it.planOK || slices.ContainsFunc(it.plan, connectsDep)) {
 			// Fill-In Clue 不是 play clue：看得到焦點的人也不照實際牌面 prompt / finesse 別人的牌，沒有人要行動
 			// （使用者回報 20261102-114621 t25：使用者在 Double Discard Situation 用綠色補 AI-2 的 G5、G2，
 			// 解讀裡的 finesse 拿掉了，AI-1 卻照實際的 G5 算出「finesse 我的 G1、G3、G4」而盲打錯）。
@@ -509,7 +510,7 @@ func (s *state) onClue(e game.Event) {
 
 	rec := &clueRec{giver: e.Player, target: R, focus: it.focus, cands: it.cands, fallback: it.fallback,
 		fpAt: fpAt, changed: []int{it.focus}, chop: it.chopFocus, fresh: it.newCards, seq: s.seq, saveView: it.saveView, free: it.free, hint: e.Hint, anySave: it.anySave,
-		stall: s.knows(lvTrashFinesse) && s.stallClue(e.Player)}
+		stall: s.knows(lvTrashFinesse) && s.stallClue(e.Player), fillIn: it.fillIn}
 	var u idSet
 	for _, c := range it.cands {
 		u |= 1 << c.id

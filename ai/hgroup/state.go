@@ -89,6 +89,7 @@ type clueRec struct {
 	bluffX       ident // 那次盲打出的牌面（確定是 Bluff 時 bluffDenies 用）
 	anySave      bool  // Level 9 Locked Hand Save / 8 Clue Save：焦點只是被救下，不是 play clue
 	push         bool  // Level 14 Trash Push：焦點是被推出來的牌（沒被點到，接收者盲打）
+	fillIn       bool  // 只點到已提示牌、照拖延解讀的提示（Level 7 被 Scream 叫到、Level 9 Fill-In Clue）：不是 play clue
 	stall        bool  // Level 14：給提示者這一手在 Stall Table 嚴重度 2 以上的拖延情況（stallClue），照拖延解讀，不是 Trash Finesse
 }
 
@@ -440,7 +441,7 @@ func (s *state) apply(e game.Event) {
 		s.hints--
 	case game.EvPlay, game.EvMisplay, game.EvDiscard:
 		if n, ok := s.note(e.Card.ID); e.Type != game.EvDiscard && (!ok || !n.clued) {
-			s.blinds = append(s.blinds, blindRec{seq: s.seq, player: e.Player, id: identOfCard(e.Card)})
+			s.blinds = append(s.blinds, blindRec{seq: s.seq, player: e.Player, id: identOfCard(e.Card), ok: e.Type == game.EvPlay})
 		}
 		// Level 7：照他棄牌前（大家看到的）手牌判斷是不是 Scream / Shout Discard
 		var scream *screamRec

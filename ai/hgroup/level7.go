@@ -122,6 +122,10 @@ func (s *state) screamIdents(id int) idSet {
 // 只用公開的事實，各家算法一致。使用者回報 20261126-162106 t23：紅色點 AI-2 的新牌（R1–R3 已打出，「R4 或 R5」），
 // 使用者、AI-1 都輪過沒盲打，大家都知道是 R4；提示 0 個、AI-3 的 chop 是 Y5，AI-2 該 Scream Discard，以前只看提示本身
 // 不算知道能打。
+// 只點到已提示牌的 Tempo Clue 也算（Level 6：焦點照樣是 play clue 的焦點；照拖延解讀的 Fill-In Clue 不算，rec.fillIn）；
+// 提示之後成功盲打出同色、比 t 小的牌（接上煙火的連接牌，connectedBlinds）不算「可能有關的盲打」，但那之後其他人要再輪過。
+// 使用者回報 20261211-120052 t26：AI-3 再用藍色點 AI-1 t1 就被藍色點過的牌、finesse 使用者的 B2，B2 盲打出後大家都輪過，
+// 大家都知道 AI-1 的是 B3；提示 0 個、AI-2 的 chop 是 Y5、沒牌可打，AI-1 卻打出 B3，AI-2 接著棄掉 Y5。
 func (s *state) presumedPlay(id int, P map[int]idSet) (ident, bool) {
 	p := P[id]
 	var t ident
@@ -157,12 +161,13 @@ func (s *state) presumedPlay(id int, P map[int]idSet) (ident, bool) {
 		if rec.focus != id {
 			continue
 		}
+		from := s.connectedBlinds(rec.seq, t)
 		if rec.target != R || rec.chop && (!presumedChop || s.chopMaySave(rec.hint, p&^setOf(t))) || rec.anySave || rec.bluff ||
-			!slices.Contains(rec.fresh, id) || s.relatedBlind(rec.seq, t) {
+			!slices.Contains(rec.fresh, id) && !(len(rec.fresh) == 0 && !rec.fillIn) || s.relatedBlind(rec.seq, t) {
 			return 0, false
 		}
 		for q := range s.n {
-			if q != rec.giver && q != R && s.acted[q] <= rec.seq {
+			if q != rec.giver && q != R && s.acted[q] <= from {
 				return 0, false
 			}
 		}
@@ -186,6 +191,25 @@ func (s *state) presumedPlay(id int, P map[int]idSet) (ident, bool) {
 type blindRec struct {
 	seq, player int
 	id          ident
+	ok          bool // 成功打出
+}
+
+// connectedBlinds：事件 seq 之後成功盲打出、和 t 同色、比 t 小的牌——已經接上煙火、焦點接在它們後面的連接牌（例如 finesse
+// 出來的 B2，現在焦點的公開牌面是「B3、B4 或 B5」），不算 relatedBlind 的「可能有關」。回傳最後一張的事件序號（沒有時是 seq）：
+// 那之後接收者與給提示者以外的人都要再輪過，焦點才不會是還要再盲打一張的下一張。使用者回報 20261211-120052 t26：
+// 藍色點 AI-1 的 B3、finesse 使用者的 B2，之後大家都輪過沒再盲打，AI-1 該 Scream Discard 救 AI-2 chop 上的 Y5。
+func (s *state) connectedBlinds(seq int, t ident) int {
+	last := seq
+	for _, b := range s.blinds {
+		if b.seq > seq && b.connects(t) {
+			last = max(last, b.seq)
+		}
+	}
+	return last
+}
+
+func (b blindRec) connects(t ident) bool {
+	return b.ok && b.id.color() == t.color() && b.id.rank() < t.rank()
 }
 
 // relatedBlind：事件 seq 之後有人盲打出可能和焦點 t 有關的牌——同色（或彩虹）的牌可能就是 t、焦點接在它後面；
@@ -194,7 +218,7 @@ type blindRec struct {
 // 盲打出 R2，以前因此不算大家都知道 G2 能打，把使用者當成 Double Discard Situation，他的「2」被讀成拖延、沒人接 Reverse Finesse）。
 func (s *state) relatedBlind(seq int, t ident) bool {
 	for _, b := range s.blinds {
-		if b.seq > seq && (b.id.color() == t.color() || b.id.color() == game.Rainbow || s.acted[b.player] <= b.seq) {
+		if b.seq > seq && !b.connects(t) && (b.id.color() == t.color() || b.id.color() == game.Rainbow || s.acted[b.player] <= b.seq) {
 			return true
 		}
 	}
