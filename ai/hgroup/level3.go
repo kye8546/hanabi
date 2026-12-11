@@ -128,7 +128,12 @@ func (s *state) findFix(giver, R int, h game.Hint, touched []int, it *interp) {
 			before := s.notes[y].poss
 			ex := it.explicit[y]
 			after := before & ex
-			if good(before, y) == 0 || after == before {
+			// 原本被當成有用的牌；和這次點到的另一張被記成同一張（互為重複、分不出哪張是重複的）也算——
+			// 提示點到其中一張、負向資訊讓另一張不可能是它，就揭露了哪張是重複的
+			// （使用者回報 20261211-161438 t52：使用者 slot 3 的 G3、slot 4 的 Y3 都被「3」點過、都記成 Y3，
+			// 黃色只點到 slot 4、slot 3 就只剩垃圾，以前不算 Fix Clue，AI-3 改用「3」重新點兩張當 Stop Clue）
+			twin := slices.ContainsFunc(touched, func(z int) bool { return z != y && s.notes[z].poss == before })
+			if good(before, y) == 0 && !(twin && before&s.useful() != 0) || after == before {
 				continue
 			}
 			cands = append(cands, y)

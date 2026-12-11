@@ -581,3 +581,24 @@ func TestFixNotNeededWhenGoodTouchLeavesTrash(t *testing.T) {
 		t.Fatalf("AI-3 不該修 AI-2 的 Y3，卻 %v（%s）", a, bots[3].Why())
 	}
 }
+
+func TestL3FixTwinByNegativeInfo(t *testing.T) {
+	// 使用者回報 20261211-161438 t52：使用者 slot 3 的 G3、slot 4 的 Y3 都被「3」點過、大家都記成 Y3（互為重複）。
+	// 黃色只點到 slot 4，負向資訊讓 slot 3 只剩垃圾——是 Fix Clue，清楚揭露哪張是重複的。
+	// 以前用負向資訊修只看「原本被當成有用的牌」，兩張互為重複就都不算，AI-3 改用「3」重新點兩張當 Stop Clue，使用者打錯 slot 3
+	g, bots := replayCodes(t, 4, 1796976878620981000, 14, "h11 p3 h1B p1 h34 p1 h1G p4 h3B p1 h35 p1 h3R p3 h0R p1 p3 h2B p3 d3 h3R p1 d4 p1 h25 d4 h14 d3 h3G p1 d3 p3 h3W d3 h03 p2 p4 p4 d3 d3 h3R h35 d2 p1 d2 h2W p3 p2 h2Y h3Y p1")
+	if a := bots[3].Act(g.View(3)); a != game.HintColorTo(0, game.Yellow) {
+		t.Fatalf("AI-3 應用黃色修使用者的重複牌，卻做了 %+v（%s）", a, bots[3].Why())
+	}
+	force(t, g, game.HintColorTo(0, game.Yellow))
+	bad := g.Hands[0][2].Card.ID
+	for p := range 4 {
+		bots[p].Act(g.View(p))
+		if !bots[p].s.notes[bad].bad {
+			t.Errorf("座位 %d 沒把使用者 slot 3 標成壞的", p)
+		}
+	}
+	if a := bots[0].Act(g.View(0)); a == game.Play(2) {
+		t.Errorf("使用者的 AI 代打不該打 slot 3")
+	}
+}
