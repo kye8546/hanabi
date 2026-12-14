@@ -507,6 +507,29 @@ func (s *state) markCommon(rec *clueRec) {
 		n.finessed, n.willPlay, n.finRec = true, true, rec
 		rec.changed = append(rec.changed, d.card)
 	}
+	// prompt 也一樣：每種解讀都要同一張別人的已提示牌被 prompt，它的筆記就是那幾種牌面（看得到焦點的人照 plan 寫下）。
+	// 以前只寫 finesse，接收者一直不知道被 prompt 的牌是哪張（使用者回報 20261214-174221：t17 黃色確定 AI-3 的「4」是 Y4，
+	// 只剩「finesse AI-1 的 Y2、prompt AI-2 的 Y3」，AI-3 仍把 AI-2 那張記成 Y3–Y5，t19 AI-2 Sarcastic Discard 它時認不出來）
+	for _, d := range cands[0].deps {
+		if d.finesse || d.layers > 0 || d.player == s.me || s.holder(d.card) != d.player {
+			continue
+		}
+		ids := setOf(d.id)
+		all := true
+		for _, c := range cands[1:] {
+			i := slices.IndexFunc(c.deps, func(o dep) bool { return o.card == d.card && !o.finesse && o.layers == 0 })
+			if i < 0 {
+				all = false
+				break
+			}
+			ids |= setOf(c.deps[i].id)
+		}
+		n := s.notes[d.card]
+		if p := n.poss & ids; all && p != 0 && p != n.poss {
+			n.poss = p
+			rec.changed = append(rec.changed, d.card)
+		}
+	}
 }
 
 type depStatus int

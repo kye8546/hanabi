@@ -465,6 +465,7 @@ func (s *state) onClue(e game.Event) {
 		}
 	}
 	s.refutePrompts(R)
+	s.pruneByFocus(R)
 	// 給提示者自己手上被提示的牌，當時的解讀（giverKnew 用）。解讀要扣掉那張牌現在的共同筆記已排除的牌面——
 	// 提示後的推論（例如同一個提示點到的另一張已當 R2 打出）大家都推得出，給提示者也知道。
 	// 使用者回報 20261214-122032 t20：AI-2 被紅色點到的牌當時解讀是「R2 或 R3」，R2 從另一張打出後大家都知道是 R3，
@@ -630,6 +631,21 @@ func (s *state) refreshFocus(rec *clueRec) {
 	}
 	if p := n.poss & u; p != 0 {
 		n.poss = p
+	}
+}
+
+// pruneByFocus：R 手上之前提示的焦點又被這次提示點到（提示資訊變了）時，拿掉 fallback 裡已被排除的解讀。fallback 只在其他解讀
+// 都不成立後才升格，以前留著，升格時照早已不可能的 self-finesse 寫筆記（使用者回報 20261214-174221：t13「4」點 AI-3 的 Y4、
+// 要 finesse AI-1 的 Y2、prompt AI-2 的 Y3，AI-3 看不到焦點，fallback 還有「R4 / G4…，self-finesse 自己」；t17 黃色確定是 Y4
+// 後仍留著，t19 AI-2 Sarcastic Discard 那張 Y3、Y4 的解讀不成立，那些 self-finesse 升格，t20 AI-3 把 slot 1 當 finesse 盲打出 R5）。
+// cands 不動：被提示資訊排除光的解讀由之後的事件處理（例如 Fix Clue 後別人照原本的提示盲打，Level 14 Trash Finesse 要看它）。
+func (s *state) pruneByFocus(R int) {
+	for _, rec := range s.recs {
+		n, ok := s.note(rec.focus)
+		if !ok || s.holder(rec.focus) != R {
+			continue
+		}
+		rec.fallback = slices.DeleteFunc(rec.fallback, func(c cand) bool { return !n.explicit.has(c.id) })
 	}
 }
 

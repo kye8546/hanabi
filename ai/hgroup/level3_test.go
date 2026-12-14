@@ -612,3 +612,15 @@ func TestL3NoSarcasticDiscardOfFinesseAgainstSameClue(t *testing.T) {
 		t.Errorf("AI-2 不該 Sarcastic Discard 被 finesse 的 slot 2（%s）", bots[2].Why())
 	}
 }
+
+// 使用者回報 20261214-174221 t20：t13「4」點 AI-3 的 Y4（finesse AI-1 的 Y2、prompt AI-2 的 Y3），t17 黃色確定是 Y4、
+// 又點到 slot 3 的另一張 Y3；t19 提示 0 個，AI-2 Sarcastic Discard 掉大家都知道的 Y3。AI-3 要認出被黃色點到的 slot 3 是 Y3、
+// 打出它——以前 fallback 裡早已不可能的「R4 / G4…，self-finesse 自己」升格，把 slot 1 當 finesse 盲打出 R5；
+// 只修那一處時又把 slot 3 當垃圾棄掉（最後一張 Y3）。
+func TestL3SarcasticDiscardAtZeroHints(t *testing.T) {
+	codes := "h12 h01 p1 h2Y p2 h2W p2 h15 p4 p2 p2 h05 h34 d2 p4 h1W h3Y p2 d4"
+	g, bots := replayCodesVariant(t, 4, game.BlackSix, 1797241341781235000, 14, codes)
+	if a := bots[3].Act(g.View(3)); a != game.Play(2) {
+		t.Fatalf("AI-3 該打出 slot 3 的 Y3，卻 %v（%s）", a, bots[3].Why())
+	}
+}

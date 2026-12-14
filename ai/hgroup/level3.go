@@ -808,7 +808,13 @@ func (s *state) sarcasticSlot(v game.PlayerView) int {
 // 自我對局 Rainbow 4 人局 seed 145：鎖手的 AI 棄掉確定的 R2 換提示，被讀成 Sarcastic Discard，下一位把 G2 當 R2 打錯）。
 func (s *state) deliberateLocked(id int) bool {
 	t, ok := s.possOf(id).single()
-	return ok && s.playableNow(t) && s.hints > 0
+	if !ok || !s.playableNow(t) {
+		return false
+	}
+	// 下一位沒鎖手時不必換提示給他，提示 0 個也算刻意的（使用者回報 20261214-174221 t19：提示 0 個，AI-2 棄掉大家都知道的 Y3，
+	// 告訴 AI-3 被黃色點到的牌裡有 Y3，AI-3 以前不當一回事，t20 把它當垃圾棄掉）
+	h := s.holder(id)
+	return s.hints > 0 || h >= 0 && s.publicChop((h+1)%s.n, nil) >= 0
 }
 
 // sdTargets：有人 Sarcastic Discard 掉 t 時，holder 手上可能是 t 的被拿到的牌：先看筆記；筆記都排除了 t 時，
@@ -825,10 +831,20 @@ func (s *state) sdTargets(holder int, t ident, strong bool) []int {
 	if len(cands) > 0 || !strong {
 		return cands
 	}
+	var trashy []int
 	for _, id := range s.hands[holder] {
 		if s.live(id) && s.notes[id].explicit.has(t) {
 			cands = append(cands, id)
+			if s.knownPoss(holder, id)&s.useful() == 0 {
+				trashy = append(trashy, id)
+			}
 		}
+	}
+	// 好幾張都容許 t 時，筆記只剩垃圾（或重複）的那張優先：多半是棄掉的那張被當成 t、依 Good Touch 把 t 排除掉的牌，
+	// 被記成別張有用的牌（例如提示的焦點）的不是（使用者回報 20261214-174221 t19：AI-3 被黃色點到的 slot 3 記成垃圾、
+	// slot 4 是焦點 Y5，AI-2 Sarcastic Discard 掉被 prompt 的 Y3，AI-3 以前分不出是哪張，t20 把 slot 3 的 Y3 當垃圾棄掉）
+	if len(trashy) == 1 && len(cands) > 1 {
+		return trashy
 	}
 	return cands
 }
