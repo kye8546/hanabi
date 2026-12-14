@@ -1025,3 +1025,13 @@ func TestSaveClueFillsInPlayableClued(t *testing.T) {
 		t.Fatalf("AI-2 該用「4」救 W4 並補 K4，卻 %+v（%s）", a, bots[2].Why())
 	}
 }
+
+func TestGoodTouchGiverKnewOwnAfterElimination(t *testing.T) {
+	// 使用者回報 20261214-122032 t20：t12 紅色點到 AI-2 的兩張牌（焦點解讀「R2 或 R3」），t15 另一張當 R2 打出後大家都知道
+	// 焦點是 R3。t19 AI-2 用紅色救 AI-3 chop 上的 R5、一起點到 R1：AI-2 知道自己的是 R3，依 Good Touch 那張不是 R3，
+	// 只剩 R1 / R2（垃圾）。以前 giverKnew 看提示當時的解讀還有 R2，AI-3 不當成已知垃圾、提示 0 個時棄 chop 的 B3
+	g, bots := replayCodes(t, 4, 1797222032041129000, 14, "h2R p1 h11 h2Y p1 p1 h02 h25 p1 p2 p4 h2R h14 h22 p2 d4 h12 d1 h3R")
+	if a := bots[3].Act(g.View(3)); a != game.Discard(2) {
+		t.Errorf("AI-3 應棄掉已知垃圾的 slot 3，卻做了 %+v（%s）", a, bots[3].Why())
+	}
+}

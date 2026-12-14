@@ -465,7 +465,10 @@ func (s *state) onClue(e game.Event) {
 		}
 	}
 	s.refutePrompts(R)
-	// 給提示者自己手上被提示的牌，當時的解讀（giverKnew 用）
+	// 給提示者自己手上被提示的牌，當時的解讀（giverKnew 用）。解讀要扣掉那張牌現在的共同筆記已排除的牌面——
+	// 提示後的推論（例如同一個提示點到的另一張已當 R2 打出）大家都推得出，給提示者也知道。
+	// 使用者回報 20261214-122032 t20：AI-2 被紅色點到的牌當時解讀是「R2 或 R3」，R2 從另一張打出後大家都知道是 R3，
+	// AI-2 用紅色救 AI-3 chop 上的 R5、一起點到 R1，AI-3 以前以為 AI-2 不知道自己那張是 R3，認不出 R1 是垃圾而棄 chop
 	var own map[int][]cand
 	for _, y := range s.hands[e.Player] {
 		for i := len(s.recs) - 1; i >= 0; i-- {
@@ -474,6 +477,9 @@ func (s *state) onClue(e game.Event) {
 					own = map[int][]cand{}
 				}
 				for _, c := range r.cands {
+					if !s.notes[y].poss.has(c.id) {
+						continue
+					}
 					c.deps = slices.Clone(c.deps)
 					own[y] = append(own[y], c)
 				}
