@@ -126,6 +126,14 @@ func (s *state) evalClue(R int, h game.Hint, dist int) (clueEval, bool) {
 		ev.misleads, ev.danger = true, true
 		return ev, true
 	}
+	if it.cmKind == cmPush && (s.notes[it.focus].willPlay || s.plannedPlay(it.focus)) {
+		// 被推出來的牌本來就會打出（之前的提示已 finesse / prompt 它）：這個 Trash Push 沒讓任何牌多打出，只是點到垃圾，
+		// 照沒價值的拖延算（使用者回報 20261214-142752 t20：t16 黃色已 finesse AI-1 的 Y3，AI-3 用「1」點 AI-1 chop 上的
+		// 垃圾 Y1 把 Y3 推出來，以前算成多打一張，花掉最後一個提示）
+		ev.kind = kindStall
+		ev.score = -dist
+		return ev, true
+	}
 	if it.cmKind == 0 && h.Kind == game.HintRank && !it.anySave && !it.chopFocus && !s.notes[it.focus].clued && !s.stallClue(s.me) && s.reverseTrashSeen(R, s.me, it.focus, s.directIDs(it.cands)) {
 		// Level 14 Reverse Trash Finesse：後面的人 finesse position 上有同一張，接收者會立刻棄掉焦點（Gentleman's Discard），
 		// 不是直接打出——直接提示後面那張就好

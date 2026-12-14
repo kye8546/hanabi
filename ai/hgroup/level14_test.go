@@ -323,3 +323,12 @@ func TestL14TrashPushDuplicateOfReadClue(t *testing.T) {
 		t.Errorf("AI-3 應盲打被推出來的 slot 3（Trash Push），卻做了 %+v（%s）", a, bots[3].Why())
 	}
 }
+
+func TestL14TrashPushOfFinessedCardIsWorthless(t *testing.T) {
+	// 使用者回報 20261214-142752 t20：t16 AI-3 的黃色點 AI-2 的 Y4、prompt AI-1 的 Y2、finesse AI-1 的 Y3，AI-1 已打出 Y2、
+	// 下一手就會盲打 Y3。AI-3 以前用最後一個提示「1」點 AI-1 chop 上的垃圾 Y1 做 Trash Push，推出的正是那張 Y3，算成多打一張
+	g, bots := replayCodes(t, 4, 1797229672549608000, 14, "h2G p1 h01 h12 p2 p2 h15 h1G p3 h22 p4 h2R d4 p2 p1 h2Y d4 p3 h01")
+	if a := bots[3].Act(g.View(3)); a == game.HintRankTo(1, 1) {
+		t.Errorf("AI-3 不該用「1」Trash Push AI-1 本來就會盲打的 Y3（%s）", bots[3].Why())
+	}
+}
