@@ -781,6 +781,13 @@ func (s *state) sarcasticSlot(v game.PlayerView) int {
 				continue
 			}
 			for _, y := range h {
+				// 我這張只是被 finesse（沒被提示），而 finesse 它的那個提示自己就點到了 y：給提示者看得到 y 就是 t，
+				// 不會再要我盲打出另一張 t，「我這張是 t」的前提本身就不成立，不是重複（使用者回報 20261214-151400 t7：
+				// 使用者綠色點 AI-1 chop 上的 G4 與被 Chop Move 的 G2，AI-2 照實際的 G4 算出「Reverse Finesse 我的 G2、G3」，
+				// 又把自己被 finesse 的「G2」（其實是 R1）當成 AI-1 那張 G2 的重複棄掉）
+				if n := s.notes[x]; n.finessed && !n.clued && n.finRec != nil && slices.Contains(n.finRec.fresh, y) {
+					continue
+				}
 				// 他已經知道就不必（他會自己打出，我這張之後就是已知沒用的牌）；他的筆記沒有 t 時，棄牌也告訴不了他
 				// 他的筆記被推論錯成別張（沒有 t，提示資訊卻容許 t）也算：他手上只有那一張可能是 t 時，棄牌讓他改過來
 				// （使用者回報 20261111-163529 t24：AI-2 被「4」點到的 B4 被大家記成 Y4，AI-3 確定自己的是 B4，

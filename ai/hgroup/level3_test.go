@@ -602,3 +602,13 @@ func TestL3FixTwinByNegativeInfo(t *testing.T) {
 		t.Errorf("使用者的 AI 代打不該打 slot 3")
 	}
 }
+
+func TestL3NoSarcasticDiscardOfFinesseAgainstSameClue(t *testing.T) {
+	// 使用者回報 20261214-151400 t7：使用者綠色點 AI-1 chop 上的 G4 與被 Chop Move 的 G2，AI-2 照實際的 G4 算出
+	// 「Reverse Finesse 我的 G2、G3」，又把自己被 finesse 的「G2」（其實是 R1）當成 AI-1 那張 G2 的重複 Sarcastic Discard 掉。
+	// finesse 它的提示自己就點到了那張 G2，給提示者不會再要 AI-2 盲打另一張 G2
+	g, bots := replayCodes(t, 4, 1797232440285007000, 14, "h31 h2W h1B p1 h1G p4")
+	if a := bots[2].Act(g.View(2)); a == game.Discard(1) {
+		t.Errorf("AI-2 不該 Sarcastic Discard 被 finesse 的 slot 2（%s）", bots[2].Why())
+	}
+}
