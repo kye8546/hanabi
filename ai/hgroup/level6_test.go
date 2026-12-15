@@ -1,6 +1,7 @@
 package hgroup
 
 import (
+	"strings"
 	"testing"
 
 	"hanabi/game"
@@ -406,5 +407,15 @@ func TestL6TempoBehindSurePlay(t *testing.T) {
 		if !bots[p].s.notes[chop].cm {
 			t.Errorf("P%d 沒把 AI-3 chop 上的牌記成 Chop Move", p)
 		}
+	}
+}
+
+func TestL6TempoGiverDropsOwnFinesse(t *testing.T) {
+	// 使用者回報 20261215-093442 t11：使用者「2」點 AI-3 的 Y2（焦點）、B2，AI-2 以為 slot 1 還可能是「G2，finesse 我的 G1」，
+	// 藍色點 slot 3 被算成有價值的 play clue。AI-2 給提示就不盲打，那個讀法不成立，slot 1 一定會被打出，藍色是 TCCM
+	g, bots := replayCodesVariant(t, 4, game.NoVariant, 1797298482029273000, 14, "h11 p4 h1R p1 h2W p4 p4 h15 h32 p3")
+	a := step(t, g, bots)
+	if a.Type != game.ActHint || a.Target != 3 || !strings.HasPrefix(bots[2].Why(), "Tempo Clue Chop Move") {
+		t.Errorf("AI-2 應該給 AI-3 Tempo Clue Chop Move：%+v（%s）", a, bots[2].Why())
 	}
 }

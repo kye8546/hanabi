@@ -224,7 +224,7 @@ func (s *state) tempoTarget(it *interp) (idSet, bool) {
 //
 // 第 3 種「打出它會讓鎖手的人解鎖」：接收者鎖手時沒有 chop 可以 Chop Move，tempoChopMove 本來就不成立。
 // 提示當下就判斷（原文：只看提示後的那一回合，免得各家不同步）。
-func (s *state) tempoValuable(R int, it *interp, touched []int, ts idSet) bool {
+func (s *state) tempoValuable(giver, R int, it *interp, touched []int, ts idSet) bool {
 	if s.tempoExtraPlays(it, touched) > 0 {
 		return true
 	}
@@ -256,7 +256,7 @@ func (s *state) tempoValuable(R int, it *interp, touched []int, ts idSet) bool {
 			// 「3」點過，slot 4 雖然已知能打、之後也推得出是 r3，白色點 slot 5 仍是有價值的）。
 			// 例外是本來就會被打出去的 play clue 焦點（playsAnyway，例如被記成 r1 的牌不擋 r2）
 			if n.clued && !n.bad && n.explicit.has(t) {
-				if id != it.focus && s.playsAnyway(id, t) {
+				if id != it.focus && s.playsAnyway(giver, id, t) {
 					continue
 				}
 				blocked = id != it.focus
@@ -316,7 +316,11 @@ func (s *state) resolvesViaOwn(R, focus int) bool {
 // 會被打出，真的有人 prompt t 會落在它身上（例如綠色焦點可能是 G1 或要 finesse 的彩虹 M3，「1」再點另一張綠牌是有價值的）。
 // 只靠 prompt 的解讀（delayed play clue；接在別處已被拿到、大家都知道是那張的牌後面、不需要連接牌的也是）也算本來就會打：使用者回報 20261124-114454 t10：你 slot 1 的「3」大家都記成 W3、
 // 等 prompt AI-3 的 W2，AI-1 用藍色點 slot 2 的 B3，以前因為 slot 1 的提示資訊容許 B3 而算成有價值，沒 Chop Move。
-func (s *state) playsAnyway(id int, t ident) bool {
+// 我是給提示者時，之前的提示裡要我盲打、但我知道不是的解讀不算（failsOnMyTurn）：我這手給提示、不盲打，大家就排除了它
+// （同 interpret 給提示者分支的 overlay）。使用者回報 20261215-093442 t11：使用者「2」點 AI-3 的 Y2（焦點）、B2，AI-2 以為
+// slot 1 還可能是「G2，finesse 我的 G1」，藍色點 slot 3 就被算成有價值的 play clue；其他人都看得到 AI-2 沒有 G1、
+// AI-2 給提示後這個讀法也不成立，slot 1 一定會被打出，藍色是 TCCM（AI-3 也照 TCCM 讀了）。
+func (s *state) playsAnyway(giver, id int, t ident) bool {
 	for i := len(s.recs) - 1; i >= 0; i-- {
 		rec := s.recs[i]
 		if rec.focus != id {
@@ -325,6 +329,9 @@ func (s *state) playsAnyway(id int, t ident) bool {
 		direct := 0
 		finesse, isT := false, false
 		for _, c := range rec.cands {
+			if giver == s.me && s.failsOnMyTurn(rec, c) {
+				continue
+			}
 			if c.save {
 				return false
 			}
@@ -424,7 +431,7 @@ func (s *state) tempoChopMove(giver, R int, it *interp, touched []int) {
 	if !ok {
 		return
 	}
-	if s.tempoValuable(R, it, touched, ts) {
+	if s.tempoValuable(giver, R, it, touched, ts) {
 		it.valuable = true
 		return
 	}
