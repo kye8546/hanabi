@@ -246,3 +246,17 @@ func TestL13Give3Bluff(t *testing.T) {
 		}
 	}
 }
+
+func TestL13BluffSeatOverOthersLayer(t *testing.T) {
+	// 使用者回報 20261215-113950 t2：第一回合使用者用「3」點 AI-3 的 B3（3 Bluff）。坐在 Bluff Seat 的 AI-1 看到 AI-2 的
+	// finesse position 是 W1、後面是 B1，以前讀成 Layered Finesse AI-2、自己再打 B2，就不盲打。Bluff Seat 的人是
+	// reacting player，Bluff 優先於 Layered Finesse、Occam's Razor 選盲打最少的讀法：AI-1 盲打 finesse position（R1）。
+	// Lv12 沒有 3 Bluff，照舊等 AI-2
+	for _, lv := range []int{12, 13} {
+		g, bots := replayCodesVariant(t, 4, game.BlackSix, 1797305990587275000, lv, "h33")
+		a := step(t, g, bots)
+		if blind := a == game.Play(0); blind != (lv >= 13) {
+			t.Errorf("Lv%d：AI-1 盲打 finesse position = %v（%+v，%s）", lv, blind, a, bots[1].Why())
+		}
+	}
+}

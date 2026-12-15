@@ -17,6 +17,23 @@ import (
 // bluffSeat：giver 坐在 p 的 Bluff Seat（p 是他的下一位）。
 func (s *state) bluffSeat(giver, p int) bool { return (giver+1)%s.n == p }
 
+// bluffSeatFirst（Level 11 Mistaking a Layered Finesse for a Bluff、Clue Interpretation & Occam's Razor）：obs 坐在給提示者的
+// Bluff Seat（不是接收者），看得到焦點 t 是合法的 Bluff 目標（差一張就能打；Level 13 起也包括差兩張的 3）。這時他是
+// reacting player：他不盲打，這個提示就不可能是 Bluff。原文「Bluffs take precedence over Layered Finesses from Bluff Seat」、
+// Occam's Razor 選盲打最少的讀法。照一般的找法（看得到的優先）算出的計畫是「別人先盲打 layer、再盲打連接牌」，而他自己
+// 也還要盲打後面的連接牌時，finesse 他自己（或 Bluff 他）的盲打比較少、他反正都被 finesse 了：別人 finesse position 後面
+// 藏著的連接牌不優先於他自己看不到的 finesse position（connect）。他自己不在那個計畫裡時照舊等（使用者回報 20261124-171446、
+// 20261113-172152 的 Layered Reverse Finesse：Bluff Seat 的人看得出是別人的 Layered Finesse，不盲打）。
+// 使用者回報 20261215-113950 t2：使用者第一回合用「3」點 AI-3 的 B3（3 Bluff），AI-1 看到 AI-2 的 W1 後面是 B1，
+// 以為是 Layered Finesse AI-2、自己再打 B2，就不盲打，改給紅色；原文 Known Bluff 的例子正是「沒有牌打出時『3』點到的牌」。
+func (s *state) bluffSeatFirst(obs, giver, R int, t ident) bool {
+	if !s.knows(lvBluff) || obs == R || !s.bluffSeat(giver, obs) {
+		return false
+	}
+	missing := t.rank() - s.stacks[t.color()] - 1
+	return missing == 1 || missing == 2 && t.rank() == 3 && s.knows(lv3Bluff)
+}
+
 // bluffSlot：提示後 B 被 finesse / Bluff 時會盲打的牌：最左邊沒被提示、沒被 Chop Move、不是這次點到的牌。
 // 他手上有別的提示要盲打、還沒打的牌時回傳 -1——Queued Bluffs 不合法：他會先打那張，Bluff 不會在下一手兌現。
 // rec 是這次提示（被它 finesse 的牌不算別的提示的；給提示前模擬時是 nil）。

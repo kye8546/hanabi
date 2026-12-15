@@ -21,6 +21,18 @@ func (s *state) connect(obs, giver, R, focus int, t ident) ([]dep, bool) {
 	if s.trash(t) {
 		return nil, false
 	}
+	deps, ok := s.connectWith(obs, giver, R, focus, t, false)
+	// Bluff Seat 的人自己反正也要盲打時，別人的 Layered Finesse 不優先於他（bluffSeatFirst）
+	if ok && s.bluffSeatFirst(obs, giver, R, t) && slices.ContainsFunc(deps, func(d dep) bool { return d.player == obs && d.finesse }) &&
+		slices.ContainsFunc(deps, func(d dep) bool { return d.player != obs && d.layers > 0 }) {
+		if alt, ok2 := s.connectWith(obs, giver, R, focus, t, true); ok2 {
+			return alt, true
+		}
+	}
+	return deps, ok
+}
+
+func (s *state) connectWith(obs, giver, R, focus int, t ident, bluffFirst bool) ([]dep, bool) {
 	var deps []dep
 	used := append([]int{focus}, s.sameClue...)
 	pos := func(p int) int { return (p - giver + s.n) % s.n }
@@ -33,7 +45,7 @@ func (s *state) connect(obs, giver, R, focus int, t ident) ([]dep, bool) {
 		// Prompts > Finesses：已提示的牌（包括接收者自己的，self-prompt）優先於 finesse
 		d, took, found := s.findPrompt(obs, giver, m, used)
 		if !found {
-			if d, took, found = s.findFinesse(obs, giver, R, m, used, deps); !found {
+			if d, took, found = s.findFinesse(obs, giver, R, m, used, deps, bluffFirst); !found {
 				return nil, false
 			}
 		}
@@ -240,7 +252,8 @@ func (s *state) finesseSlot(p int, used []int) int {
 // 最後才是接收者自己（Self-Finesse 只在沒有其他可能時才成立）。s.skipFinesse 是這次提示已經輪過、沒有盲打的人。
 // Level 5 The Layered Finesse：finesse position 上是別張現在就能打的牌時，他盲打出它後會繼續盲打下一張，
 // 所以 m 也可以在它後面（layer 都要能打）。took 是這個連接用掉的牌（含 layer）。
-func (s *state) findFinesse(obs, giver, R int, m ident, used []int, prior []dep) (d dep, took []int, ok bool) {
+// bluffFirst（Level 11，bluffSeatFirst）：obs 坐在 Bluff Seat、焦點是合法的 Bluff 目標時，別人的 Layered Finesse 不優先於他自己。
+func (s *state) findFinesse(obs, giver, R int, m ident, used []int, prior []dep, bluffFirst bool) (d dep, took []int, ok bool) {
 	var order []int
 	for k := 1; k < s.n; k++ {
 		p := (giver + k) % s.n
@@ -277,6 +290,9 @@ func (s *state) findFinesse(obs, giver, R int, m ident, used []int, prior []dep)
 			// 原文 Layered Finesse：看得出可能是別人的 Layered Finesse 時「must wait and see」
 			if p == R && !(obs != R && !s.noSelfLayer && s.provenColor(R, m, prior)) {
 				continue
+			}
+			if bluffFirst && unknown != nil && unknown.player == obs {
+				continue // 他自己的 finesse position 優先（bluffSeatFirst）
 			}
 			if d, took, ok := s.layered(obs, giver, p, fp, t, m, used); ok {
 				return d, took, true
